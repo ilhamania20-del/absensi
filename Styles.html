@@ -27,4 +27,28 @@ label{display:block;font-size:12px;font-weight:750;color:#34445e;margin:15px 0 7
 .report-table{min-width:900px}
 @media(max-width:1050px){.report-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}.report-toolbar button{width:100%}}
 @media(max-width:640px){.report-toolbar{grid-template-columns:1fr}.report-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
-</style>
+
+.report-actions{display:flex;justify-content:flex-end;gap:9px;margin:12px 0}
+@media(max-width:640px){.report-actions{flex-direction:column}.report-actions button{width:100%}}
+@media print{
+  @page{size:landscape;margin:12mm}
+  body{background:#fff!important}
+  .sidebar,.topbar,.report-toolbar,.report-actions,#reportMessage,.table-foot{display:none!important}
+  .app-shell{display:block!important;min-height:0!important}
+  .main-content{padding:0!important}
+  #reportsPage{display:block!important}
+  #reportsPage.hidden{display:block!important}
+  #reportsPage .content-card{border:0!important;box-shadow:none!important;padding:0!important}
+  #reportsPage .card-heading{margin-bottom:10px}
+  #reportsPage .card-heading h3{font-size:18pt}
+  #reportsPage .card-heading p{font-size:9pt}
+  #reportRange{color:#222!important;margin:0 0 10px!important}
+  .report-stats{grid-template-columns:repeat(6,1fr)!important;gap:6px!important;margin:8px 0!important}
+  .report-stats .stat-card{padding:8px!important;box-shadow:none!important;border:1px solid #ccc!important}
+  .report-stats .stat-card strong{font-size:16pt!important}
+  .table-wrap{overflow:visible!important;border:0!important}
+  .report-table{min-width:0!important;width:100%!important}
+  .report-table th,.report-table td{font-size:8pt!important;padding:6px!important;color:#111!important}
+  .report-table th{background:#eee!important}
+  .report-table tr{break-inside:avoid}
+}</style>
