@@ -195,6 +195,36 @@ function listLoginActivity(token, filters) {
   return { ok: true, logs: items };
 }
 
+
+/** Menghapus catatan LOGIN_LOG sesuai filter. Hanya ADMIN; header sheet dipertahankan. */
+function deleteLoginActivity(token, filters) {
+  requireRole_(token, ['ADMIN']);
+  const f = filters || {};
+  const query = String(f.username || '').trim().toLowerCase();
+  const status = String(f.status || 'ALL').toUpperCase();
+  if (!['ALL', 'SUCCESS', 'FAILED'].includes(status)) throw new Error('Filter status login tidak valid.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const sh = sheet_('LOGIN_LOG');
+    const values = sh.getDataRange().getValues();
+    if (values.length <= 1) return {ok:true, deleted:0};
+    const rowsToDelete = [];
+    for (let i = 1; i < values.length; i++) {
+      const username = String(values[i][1] || '').toLowerCase();
+      const success = values[i][2] === true || String(values[i][2]).toLowerCase() === 'true';
+      if (query && !username.includes(query)) continue;
+      if (status === 'SUCCESS' && !success) continue;
+      if (status === 'FAILED' && success) continue;
+      rowsToDelete.push(i + 1);
+    }
+    for (let i = rowsToDelete.length - 1; i >= 0; i--) sh.deleteRow(rowsToDelete[i]);
+    return {ok:true, deleted:rowsToDelete.length};
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function requireAuth_(token) {
   if (!token || typeof token !== 'string' || token.length > 300) throw new Error('Sesi tidak valid. Silakan login kembali.');
   const hash = digestHex_(token);
