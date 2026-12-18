@@ -422,34 +422,103 @@ async function loadUsers() {
 }
 
 
+
+let loginActivityCache = [];
+function getLoginActivityFilters() {
+  return {
+    username: $('loginActivitySearch').value.trim(),
+    status: $('loginActivityStatus').value
+  };
+}
+function loginActivityReason(item) {
+  return item.success ? 'Login berhasil' :
+    (item.reason === 'invalid_credentials' ? 'Password salah' :
+    (item.reason === 'invalid_credentials_or_inactive' ? 'Akun tidak ditemukan atau tidak aktif' : item.reason));
+}
+function loginActivityDate(item) {
+  return new Date(item.timestamp).toLocaleString('id-ID', {
+    day:'2-digit', month:'short', year:'numeric',
+    hour:'2-digit', minute:'2-digit', second:'2-digit'
+  });
+}
 async function loadLoginActivity() {
   if (!sessionToken || !currentUser || currentUser.role !== 'ADMIN') return;
   const body = $('loginActivityBody');
   if (!body) return;
-  body.innerHTML = '<tr><td colspan="4" class="empty">Memuat riwayat login...</td></tr>';
+  body.innerHTML = '<tr><td colspan="5" class="empty">Memuat riwayat login...</td></tr>';
   showMessage($('loginActivityMessage'), 'Memuat aktivitas login...');
   try {
-    const result = await callServer('listLoginActivity', sessionToken, {
-      username: $('loginActivitySearch').value.trim(),
-      status: $('loginActivityStatus').value
-    });
-    const logs = result.logs || [];
-    body.innerHTML = logs.length ? logs.map((item, i) => {
-      const dateText = new Date(item.timestamp).toLocaleString('id-ID', {
-        day:'2-digit', month:'short', year:'numeric',
-        hour:'2-digit', minute:'2-digit', second:'2-digit'
-      });
+    const result = await callServer('listLoginActivity', sessionToken, getLoginActivityFilters());
+    loginActivityCache = result.logs || [];
+    body.innerHTML = loginActivityCache.length ? loginActivityCache.map((item, i) => {
       const statusText = item.success ? 'BERHASIL' : 'GAGAL';
-      const reasonText = item.success ? 'Login berhasil' :
-        (item.reason === 'invalid_credentials' ? 'Password salah' :
-        (item.reason === 'invalid_credentials_or_inactive' ? 'Akun tidak ditemukan atau tidak aktif' : item.reason));
-      return '<tr><td>'+(i+1)+'</td><td>'+esc(dateText)+'</td><td>'+esc(item.username)+'</td><td><span class="status-pill '+(item.success ? '' : 'inactive')+'">'+statusText+'</span></td><td>'+esc(reasonText)+'</td></tr>';
+      return '<tr><td>'+(i+1)+'</td><td>'+esc(loginActivityDate(item))+'</td><td>'+esc(item.username)+'</td><td><span class="status-pill '+(item.success ? '' : 'inactive')+'">'+statusText+'</span></td><td>'+esc(loginActivityReason(item))+'</td></tr>';
     }).join('') : '<tr><td colspan="5" class="empty">Tidak ada aktivitas login yang cocok.</td></tr>';
-    $('loginActivityCount').textContent = logs.length + ' aktivitas ditampilkan (maksimal 200 terbaru).';
+    $('loginActivityCount').textContent = loginActivityCache.length + ' aktivitas ditampilkan (maksimal 200 terbaru).';
     showMessage($('loginActivityMessage'), 'Riwayat login berhasil dimuat.', true);
   } catch (err) {
+    loginActivityCache = [];
     body.innerHTML = '<tr><td colspan="5" class="empty">'+esc(err.message)+'</td></tr>';
     showMessage($('loginActivityMessage'), err.message);
+  }
+}
+function csvCell(value) {
+  return '"' + String(value == null ? '' : value).replace(/"/g, '""') + '"';
+}
+function exportLoginActivityExcel() {
+  if (!loginActivityCache.length) {
+    showMessage($('loginActivityMessage'), 'Tidak ada data untuk diekspor.');
+    return;
+  }
+  const rows = [
+    ['No.','Waktu','Username','Status','Keterangan'],
+    ...loginActivityCache.map((item,i) => [i+1,loginActivityDate(item),item.username,item.success?'BERHASIL':'GAGAL',loginActivityReason(item)])
+  ];
+  const csv = '\uFEFF' + rows.map(row => row.map(csvCell).join(';')).join('\r\n');
+  const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'riwayat-aktivitas-login.csv';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+  showMessage($('loginActivityMessage'), 'File Excel (CSV) berhasil disiapkan.', true);
+}
+function exportLoginActivityPdf() {
+  if (!loginActivityCache.length) {
+    showMessage($('loginActivityMessage'), 'Tidak ada data untuk dicetak.');
+    return;
+  }
+  const rows = loginActivityCache.map((item,i) =>
+    '<tr><td>'+(i+1)+'</td><td>'+esc(loginActivityDate(item))+'</td><td>'+esc(item.username)+'</td><td>'+ (item.success?'BERHASIL':'GAGAL') +'</td><td>'+esc(loginActivityReason(item))+'</td></tr>'
+  ).join('');
+  const win = window.open('', '_blank');
+  if (!win) {
+    showMessage($('loginActivityMessage'), 'Jendela cetak diblokir browser. Izinkan pop-up lalu coba lagi.');
+    return;
+  }
+  win.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Riwayat Aktivitas Login</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#222}h2{margin:0 0 6px}p{margin:0 0 18px;color:#555}table{width:100%;border-collapse:collapse;font-size:11px}th,td{border:1px solid #bbb;padding:7px;text-align:left}th{background:#eee}@media print{body{padding:0}}</style></head><body><h2>Riwayat Aktivitas Login</h2><p>Dicetak: '+esc(new Date().toLocaleString('id-ID'))+' | '+loginActivityCache.length+' aktivitas ditampilkan</p><table><thead><tr><th>No.</th><th>Waktu</th><th>Username</th><th>Status</th><th>Keterangan</th></tr></thead><tbody>'+rows+'</tbody></table><script>window.onload=function(){window.print();};<\/script></body></html>');
+  win.document.close();
+}
+async function clearLoginActivity() {
+  if (!sessionToken || !currentUser || currentUser.role !== 'ADMIN') return;
+  const filters = getLoginActivityFilters();
+  const description = (filters.username ? 'username mengandung "'+filters.username+'"' : 'semua username') +
+    ' dan status ' + (filters.status === 'ALL' ? 'apa pun' : (filters.status === 'SUCCESS' ? 'berhasil' : 'gagal'));
+  if (!window.confirm('Hapus PERMANEN seluruh riwayat login dengan filter '+description+'? Tindakan ini tidak dapat dibatalkan.')) return;
+  const button = $('deleteLoginActivityButton');
+  button.disabled = true;
+  showMessage($('loginActivityMessage'), 'Menghapus riwayat login...');
+  try {
+    const result = await callServer('deleteLoginActivity', sessionToken, filters);
+    showMessage($('loginActivityMessage'), (result.deleted || 0)+' catatan riwayat login berhasil dihapus.', true);
+    await loadLoginActivity();
+  } catch (err) {
+    showMessage($('loginActivityMessage'), err.message);
+  } finally {
+    button.disabled = false;
   }
 }
 $('refreshLoginActivity').addEventListener('click', loadLoginActivity);
@@ -457,7 +526,9 @@ $('loginActivityStatus').addEventListener('change', loadLoginActivity);
 $('loginActivitySearch').addEventListener('keydown', event => {
   if (event.key === 'Enter') loadLoginActivity();
 });
-
+$('deleteLoginActivityButton').addEventListener('click', clearLoginActivity);
+$('exportLoginActivityCsvButton').addEventListener('click', exportLoginActivityExcel);
+$('exportLoginActivityPdfButton').addEventListener('click', exportLoginActivityPdf);
 
 
 let reportClassesReady = false;
