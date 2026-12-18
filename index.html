@@ -30,6 +30,7 @@
       <nav>
         <button class="nav-item active" data-page="dashboardPage">▦ <span>Dashboard</span></button>
         <button class="nav-item" data-page="studentsPage">♙ <span>Data Siswa</span></button>
+        <button class="nav-item admin-only" data-page="usersPage">♧ <span>Manajemen Akun</span></button>
       </nav>
       <div class="side-bottom"><div class="profile"><div class="avatar" id="userInitial">A</div><div><b id="sideUserName">Administrator</b><small id="sideUserRole">ADMIN</small></div></div><button id="logoutButton" class="logout-button">Keluar</button></div>
     </aside>
@@ -46,6 +47,16 @@
           <article class="stat-card"><span class="stat-label">Alpa</span><strong>—</strong><small>Modul absensi tahap berikutnya</small></article>
         </div>
         <div class="content-card"><div class="card-heading"><div><h3>Langkah awal</h3><p>Pastikan data siswa sudah dimasukkan sebelum melakukan absensi.</p></div><button class="primary-btn" data-go="studentsPage">Kelola Data Siswa</button></div><div class="notice"><b>Informasi:</b> Rekap kehadiran akan ditampilkan setelah modul absensi selesai dibangun dan digunakan.</div></div>
+      </section>
+
+      <section id="usersPage" class="page-section hidden">
+        <div class="content-card">
+          <div class="card-heading"><div><h3>Manajemen Akun</h3><p>Buat dan kelola akun guru serta batas kelas yang dapat diakses.</p></div><button id="addTeacherButton" class="primary-btn">＋ Tambah Akun Guru</button></div>
+          <div id="userMessage" class="inline-message"></div>
+          <div class="table-wrap"><table><thead><tr><th>No.</th><th>Nama Guru</th><th>Username</th><th>Kelas yang Diakses</th><th>Status</th><th>Aksi</th></tr></thead><tbody id="userTableBody"><tr><td colspan="6" class="empty">Memuat akun...</td></tr></tbody></table></div>
+          <div class="table-foot" id="userCount">0 akun</div>
+          <div class="notice" style="margin-top:14px"><b>Keamanan:</b> Gunakan kata sandi minimal 12 karakter. Guru hanya dapat melihat data pada kelas yang ditentukan.</div>
+        </div>
       </section>
 
       <section id="studentsPage" class="page-section hidden">
@@ -70,6 +81,19 @@
         <label for="studentClass">Kelas</label><input id="studentClass" required maxlength="30" placeholder="Contoh: X-A">
         <label for="studentGender">Jenis kelamin</label><select id="studentGender" required><option value="">Pilih jenis kelamin</option><option value="L">Laki-laki</option><option value="P">Perempuan</option></select>
         <p id="formMessage" class="message"></p><div class="modal-actions"><button type="button" class="outline-btn" data-close-modal>Batal</button><button id="saveStudentButton" type="submit" class="primary-btn">Simpan Siswa</button></div>
+      </form>
+    </div>
+  </div>
+  <div id="teacherModal" class="modal hidden">
+    <div class="modal-backdrop" data-close-teacher></div>
+    <div class="modal-card"><div class="modal-heading"><div><h3>Buat Akun Guru</h3><p>Username dan kata sandi akan digunakan guru untuk login.</p></div><button class="icon-button" type="button" data-close-teacher>×</button></div>
+      <form id="teacherForm">
+        <label for="teacherName">Nama lengkap guru</label><input id="teacherName" required maxlength="100">
+        <label for="teacherUsername">Username</label><input id="teacherUsername" required minlength="4" maxlength="30" autocomplete="off" placeholder="Contoh: guru.matematika">
+        <label for="teacherPassword">Password</label><input id="teacherPassword" type="password" required minlength="12" maxlength="256" autocomplete="new-password">
+        <label for="teacherClasses">Kelas yang boleh diakses</label><input id="teacherClasses" required maxlength="300" placeholder="Contoh: X-A, X-B, XII-F1">
+        <p class="hint-text">Masukkan nama kelas sesuai data siswa. Jika lebih dari satu, pisahkan dengan koma.</p>
+        <p id="teacherFormMessage" class="message"></p><div class="modal-actions"><button type="button" class="outline-btn" data-close-teacher>Batal</button><button id="saveTeacherButton" type="submit" class="primary-btn">Buat Akun</button></div>
       </form>
     </div>
   </div>
