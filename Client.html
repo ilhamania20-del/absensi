@@ -130,11 +130,30 @@ function renderStudents() {
   }));
 }
 async function refreshDashboard() {
+  if (!sessionToken) return;
+  if (!$('dashboardDate').value) $('dashboardDate').value = localDateValue();
+  $('dashboardClassBody').innerHTML = '<tr><td colspan="9" class="empty">Memuat rekap kehadiran...</td></tr>';
+  showMessage($('dashboardMessage'), 'Memuat dashboard...');
   try {
-    const result = await callServer('listStudents', sessionToken, {});
-    $('totalStudents').textContent = (result.students || []).length;
-  } catch (err) { console.error(err); }
+    const result = await callServer('getDashboardData', sessionToken, $('dashboardDate').value);
+    const s = result.summary || {};
+    $('totalStudents').textContent = result.totalStudents || 0;
+    $('dashHadir').textContent = s.HADIR || 0;
+    $('dashSakit').textContent = s.SAKIT || 0;
+    $('dashIzin').textContent = s.IZIN || 0;
+    $('dashAlpa').textContent = s.ALPA || 0;
+    $('dashPercent').textContent = (result.percentage || 0) + '%';
+    const classes = result.classes || [];
+    $('dashboardClassBody').innerHTML = classes.length ? classes.map((c,i) => '<tr><td>'+(i+1)+'</td><td><b>'+esc(c.kelas)+'</b></td><td>'+c.totalStudents+'</td><td>'+c.HADIR+'</td><td>'+c.SAKIT+'</td><td>'+c.IZIN+'</td><td>'+c.ALPA+'</td><td>'+c.percentage+'%</td><td>'+(c.recorded === 0 ? '<span class="status-pill inactive">Belum diabsen</span>' : (c.recorded < c.totalStudents ? '<span class="status-pill inactive">Belum lengkap</span>' : '<span class="status-pill">Lengkap</span>'))+'</td></tr>').join('') : '<tr><td colspan="9" class="empty">Belum ada kelas atau siswa aktif pada akun ini.</td></tr>';
+    $('dashboardFootnote').textContent = 'Data tanggal ' + result.tanggal + '. Persentase hadir dihitung dari jumlah siswa aktif yang dapat diakses.';
+    showMessage($('dashboardMessage'), 'Dashboard berhasil diperbarui.', true);
+  } catch (err) {
+    $('dashboardClassBody').innerHTML = '<tr><td colspan="9" class="empty">'+esc(err.message)+'</td></tr>';
+    showMessage($('dashboardMessage'), err.message);
+  }
 }
+$('refreshDashboardButton').addEventListener('click', refreshDashboard);
+$('dashboardDate').addEventListener('change', refreshDashboard);
 
 $('addTeacherButton').addEventListener('click', () => {
   $('teacherForm').reset();
