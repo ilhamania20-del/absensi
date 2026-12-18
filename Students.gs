@@ -1,0 +1,125 @@
+/**
+ * Modul data siswa.
+ * Sheet dibuat otomatis tanpa mengubah sheet autentikasi yang sudah ada.
+ */
+const STUDENT_SHEET_NAME = 'STUDENTS';
+const STUDENT_HEADERS = [
+  'student_id', 'nis_nisn', 'nama', 'kelas',
+  'jenis_kelamin', 'status', 'created_at', 'updated_at'
+];
+
+function studentSheet_() {
+  const ss = getDb_();
+  let sh = ss.getSheetByName(STUDENT_SHEET_NAME);
+  if (!sh) {
+    sh = ss.insertSheet(STUDENT_SHEET_NAME);
+    sh.getRange(1, 1, 1, STUDENT_HEADERS.length).setValues([STUDENT_HEADERS]);
+    sh.setFrozenRows(1);
+  } else {
+    const headers = sh.getRange(1, 1, 1, STUDENT_HEADERS.length).getValues()[0];
+    if (headers.join('|') !== STUDENT_HEADERS.join('|')) {
+      throw new Error('Header sheet STUDENTS tidak sesuai. Jangan mengubah header secara manual.');
+    }
+  }
+  return sh;
+}
+
+function studentRows_() {
+  const sh = studentSheet_();
+  const values = sh.getDataRange().getValues();
+  if (values.length < 2) return [];
+  return values.slice(1).map((r, i) => ({
+    row: i + 2,
+    student_id: String(r[0] || ''),
+    nis_nisn: String(r[1] || ''),
+    nama: String(r[2] || ''),
+    kelas: String(r[3] || ''),
+    jenis_kelamin: String(r[4] || ''),
+    status: String(r[5] || ''),
+    created_at: r[6],
+    updated_at: r[7]
+  })).filter(s => s.student_id);
+}
+
+function teacherAllowedClasses_(authUser) {
+  if (authUser.role === 'ADMIN' || authUser.classes === '*') return null;
+  return String(authUser.classes || '')
+    .split(/[,;\n]/).map(x => x.trim()).filter(Boolean);
+}
+
+function listStudents(token, filters) {
+  const auth = requireRole_(token, ['ADMIN', 'GURU']);
+  const allowed = teacherAllowedClasses_(auth);
+  const f = filters || {};
+  const kelas = String(f.kelas || '').trim();
+  const q = String(f.q || '').trim().toLowerCase();
+  let rows = studentRows_().filter(s => s.status === 'AKTIF');
+  if (allowed && allowed.length) rows = rows.filter(s => allowed.includes(s.kelas));
+  if (allowed && !allowed.length) rows = [];
+  if (kelas) rows = rows.filter(s => s.kelas === kelas);
+  if (q) rows = rows.filter(s =>
+    s.nama.toLowerCase().includes(q) || s.nis_nisn.toLowerCase().includes(q)
+  );
+  return { ok: true, students: rows.map(s => ({
+    student_id: s.student_id,
+    nis_nisn: s.nis_nisn,
+    nama: s.nama,
+    kelas: s.kelas,
+    jenis_kelamin: s.jenis_kelamin,
+    status: s.status
+  })) };
+}
+
+function saveStudent(token, input) {
+  requireRole_(token, ['ADMIN']);
+  const d = input || {};
+  const id = String(d.student_id || '').trim();
+  const nis = String(d.nis_nisn || '').trim();
+  const nama = String(d.nama || '').trim();
+  const kelas = String(d.kelas || '').trim();
+  const gender = String(d.jenis_kelamin || '').trim().toUpperCase();
+
+  if (!nis || nis.length > 30) throw new Error('NIS/NISN wajib diisi (maksimal 30 karakter).');
+  if (!nama || nama.length > 100) throw new Error('Nama siswa wajib diisi (maksimal 100 karakter).');
+  if (!kelas || kelas.length > 30) throw new Error('Kelas wajib diisi (maksimal 30 karakter).');
+  if (!['L', 'P'].includes(gender)) throw new Error('Jenis kelamin harus L atau P.');
+
+  const sh = studentSheet_();
+  const rows = studentRows_();
+  const duplicate = rows.find(s => s.nis_nisn.toLowerCase() === nis.toLowerCase() && s.student_id !== id);
+  if (duplicate) throw new Error('NIS/NISN sudah digunakan oleh siswa lain.');
+
+  const now = new Date();
+  if (id) {
+    const existing = rows.find(s => s.student_id === id);
+    if (!existing) throw new Error('Data siswa tidak ditemukan.');
+    sh.getRange(existing.row, 2, 1, 7).setValues([[
+      nis, nama, kelas, gender, 'AKTIF', existing.created_at || now, now
+    ]]);
+    return { ok: true, message: 'Data siswa berhasil diperbarui.' };
+  }
+
+  sh.appendRow([Utilities.getUuid(), nis, nama, kelas, gender, 'AKTIF', now, now]);
+  return { ok: true, message: 'Siswa berhasil ditambahkan.' };
+}
+
+function setStudentStatus(token, studentId, status) {
+  requireRole_(token, ['ADMIN']);
+  const next = String(status || '').toUpperCase();
+  if (!['AKTIF', 'NONAKTIF'].includes(next)) throw new Error('Status siswa tidak valid.');
+  const rows = studentRows_();
+  const s = rows.find(x => x.student_id === String(studentId));
+  if (!s) throw new Error('Data siswa tidak ditemukan.');
+  const sh = studentSheet_();
+  sh.getRange(s.row, 6).setValue(next);
+  sh.getRange(s.row, 8).setValue(new Date());
+  return { ok: true, message: 'Status siswa berhasil diperbarui.' };
+}
+
+function listStudentClasses(token) {
+  const auth = requireRole_(token, ['ADMIN', 'GURU']);
+  const allowed = teacherAllowedClasses_(auth);
+  let classes = [...new Set(studentRows_().filter(s => s.status === 'AKTIF').map(s => s.kelas).filter(Boolean))].sort();
+  if (allowed) classes = classes.filter(c => allowed.includes(c));
+  return { ok: true, classes: classes };
+}
