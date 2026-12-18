@@ -114,6 +114,13 @@
           <div id="userMessage" class="inline-message"></div>
           <div class="table-wrap"><table><thead><tr><th>No.</th><th>Nama Guru</th><th>Username</th><th>Kelas yang Diakses</th><th>Status</th><th>Aksi</th></tr></thead><tbody id="userTableBody"><tr><td colspan="6" class="empty">Memuat akun...</td></tr></tbody></table></div>
           <div class="table-foot" id="userCount">0 akun</div>
+
+          <div class="content-card" style="margin-top:20px">
+            <div class="card-heading"><div><h3>Manajemen Sesi Login</h3><p>Lihat sesi yang masih aktif dan akhiri sesi pada perangkat tertentu.</p></div><button id="refreshActiveSessions" class="outline-btn" type="button">Muat Ulang</button></div>
+            <div id="activeSessionsMessage" class="inline-message" role="status"></div>
+            <div class="table-wrap"><table><thead><tr><th>No.</th><th>Akun</th><th>Peran</th><th>Waktu Login</th><th>Kedaluwarsa</th><th>Status Akun</th><th>Aksi</th></tr></thead><tbody id="activeSessionsBody"><tr><td colspan="7" class="empty">Memuat sesi aktif...</td></tr></tbody></table></div>
+            <div class="table-foot" id="activeSessionsCount">0 sesi aktif</div>
+          </div>
           <div class="notice" style="margin-top:14px"><b>Keamanan:</b> Gunakan kata sandi minimal 12 karakter. Guru hanya dapat melihat data pada kelas yang ditentukan.</div>
           <div class="content-card" style="margin-top:20px">
             <div class="card-heading"><div><h3>Riwayat Aktivitas Login</h3><p>Pantau percobaan login akun guru dan administrator.</p></div><button id="refreshLoginActivity" class="outline-btn" type="button">Muat Ulang</button></div>
