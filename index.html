@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <?!= include('Styles'); ?>
+</head>
+<body>
+  <main class="page">
+    <section class="login-card" id="loginCard">
+      <div class="brand-mark">AS</div>
+      <p class="eyebrow">SMA NEGERI 1 OGODEIDE</p>
+      <h1>ABSENSI SISWA</h1>
+      <p class="muted">Masuk menggunakan akun yang diberikan administrator.</p>
+      <form id="loginForm">
+        <label for="username">Username</label>
+        <input id="username" name="username" autocomplete="username" required maxlength="30">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="256">
+        <button id="loginButton" type="submit">Masuk</button>
+      </form>
+      <p id="message" class="message" role="status" aria-live="polite"></p>
+      <p class="footnote">Akses khusus guru dan administrator.</p>
+    </section>
+    <section class="dashboard-card hidden" id="dashboard">
+      <p class="eyebrow">DASHBOARD</p>
+      <h1 id="welcome">Selamat datang</h1>
+      <p id="roleLabel" class="muted"></p>
+      <p>Fondasi autentikasi berhasil dijalankan. Modul absensi akan ditambahkan pada tahap berikutnya.</p>
+      <button id="logoutButton" class="secondary" type="button">Keluar</button>
+    </section>
+  </main>
+  <?!= include('Client'); ?>
+</body>
+</html>
