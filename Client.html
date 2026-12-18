@@ -11,8 +11,9 @@ function showMessage(el, text, good) { el.textContent = text || ''; el.style.col
 function activatePage(pageId) {
   document.querySelectorAll('.page-section').forEach(x => x.classList.toggle('hidden', x.id !== pageId));
   document.querySelectorAll('.nav-item').forEach(x => x.classList.toggle('active', x.dataset.page === pageId));
-  $('pageTitle').textContent = pageId === 'studentsPage' ? 'Data Siswa' : 'Dashboard';
+  $('pageTitle').textContent = pageId === 'studentsPage' ? 'Data Siswa' : (pageId === 'usersPage' ? 'Manajemen Akun' : 'Dashboard');
   if (pageId === 'studentsPage') loadStudents();
+  if (pageId === 'usersPage') loadUsers();
 }
 function enterApp(user) {
   currentUser = user;
@@ -23,7 +24,12 @@ function enterApp(user) {
   $('sideUserRole').textContent = user.role;
   $('userInitial').textContent = (user.name || user.username || 'A').charAt(0).toUpperCase();
   $('todayLabel').textContent = new Date().toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
-  if (user.role !== 'ADMIN') $('addStudentButton').classList.add('hidden');
+  if (user.role !== 'ADMIN') {
+    $('addStudentButton').classList.add('hidden');
+    document.querySelectorAll('.admin-only').forEach(el => el.classList.add('hidden'));
+  } else {
+    document.querySelectorAll('.admin-only').forEach(el => el.classList.remove('hidden'));
+  }
   activatePage('dashboardPage');
   refreshDashboard();
 }
@@ -128,4 +134,56 @@ async function refreshDashboard() {
     $('totalStudents').textContent = (result.students || []).length;
   } catch (err) { console.error(err); }
 }
+
+$('addTeacherButton').addEventListener('click', () => {
+  $('teacherForm').reset();
+  showMessage($('teacherFormMessage'), '');
+  $('teacherModal').classList.remove('hidden');
+});
+function closeTeacherModal() { $('teacherModal').classList.add('hidden'); }
+document.querySelectorAll('[data-close-teacher]').forEach(el => el.addEventListener('click', closeTeacherModal));
+$('teacherForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  $('saveTeacherButton').disabled = true;
+  showMessage($('teacherFormMessage'), '');
+  const data = {
+    nama_lengkap: $('teacherName').value.trim(),
+    username: $('teacherUsername').value.trim().toLowerCase(),
+    password: $('teacherPassword').value,
+    kelas_akses: $('teacherClasses').value.trim()
+  };
+  try {
+    const result = await callServer('createTeacher', sessionToken, data);
+    $('teacherPassword').value = '';
+    closeTeacherModal();
+    showMessage($('userMessage'), result.message || 'Akun guru berhasil dibuat.', true);
+    await loadUsers();
+  } catch (err) {
+    showMessage($('teacherFormMessage'), err.message);
+  } finally {
+    $('saveTeacherButton').disabled = false;
+  }
+});
+async function loadUsers() {
+  if (!sessionToken || !currentUser || currentUser.role !== 'ADMIN') return;
+  $('userTableBody').innerHTML = '<tr><td colspan="6" class="empty">Memuat akun...</td></tr>';
+  try {
+    const result = await callServer('listUsers', sessionToken);
+    const users = result.users || [];
+    $('userTableBody').innerHTML = users.map((u,i) => '<tr><td>'+(i+1)+'</td><td><b>'+esc(u.name)+'</b></td><td>'+esc(u.username)+'</td><td>'+esc(u.role === 'ADMIN' ? 'Semua kelas' : u.classes)+'</td><td><span class="status-pill '+(u.status === 'AKTIF' ? '' : 'inactive')+'">'+esc(u.status)+'</span></td><td>'+(u.role === 'ADMIN' ? '—' : '<button class="action-btn '+(u.status === 'AKTIF' ? 'danger' : '')+'" data-user-id="'+esc(u.id)+'" data-user-status="'+(u.status === 'AKTIF' ? 'NONAKTIF' : 'AKTIF')+'">'+(u.status === 'AKTIF' ? 'Nonaktifkan' : 'Aktifkan')+'</button>')+'</td></tr>').join('') || '<tr><td colspan="6" class="empty">Belum ada akun.</td></tr>';
+    $('userCount').textContent = users.length + ' akun terdaftar';
+    document.querySelectorAll('[data-user-id]').forEach(btn => btn.addEventListener('click', async () => {
+      const next = btn.dataset.userStatus;
+      if (!confirm((next === 'NONAKTIF' ? 'Nonaktifkan' : 'Aktifkan')+' akun ini?')) return;
+      try {
+        await callServer('setUserStatus', sessionToken, btn.dataset.userId, next);
+        showMessage($('userMessage'), 'Status akun berhasil diperbarui.', true);
+        await loadUsers();
+      } catch (err) { showMessage($('userMessage'), err.message); }
+    }));
+  } catch (err) {
+    $('userTableBody').innerHTML = '<tr><td colspan="6" class="empty">'+esc(err.message)+'</td></tr>';
+  }
+}
+
 </script>
