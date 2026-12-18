@@ -299,7 +299,7 @@ function exportAttendanceReportCsv() {
   }
   const headers = ['No.','Kelas','NIS/NISN','Nama Siswa','Hadir','Sakit','Izin','Alpa','Total','Persentase Hadir'];
   const data = rows.map(row => Array.from(row.querySelectorAll('td')).map(cell => cell.textContent.trim()));
-  const csv = '\\uFEFF' + [headers, ...data].map(row => row.map(reportCell).join(';')).join('\\r\\n');
+  const csv = '\uFEFF' + [headers, ...data].map(row => row.map(reportCell).join(';')).join('\r\n');
   const range = getReportDateRange();
   const className = $('reportClass').value ? '_' + $('reportClass').value.replace(/[^a-z0-9_-]/gi,'_') : '';
   const filename = 'Rekap_Absensi_' + range.startDate + '_' + range.endDate + className + '.csv';
