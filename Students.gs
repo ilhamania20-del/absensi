@@ -28,7 +28,7 @@ function studentSheet_() {
 // agar data lama seperti "101" cocok dengan Excel "00101".
 function canonicalNisKey_(value) {
   const s = String(value == null ? '' : value).trim().toLowerCase();
-  if (/^\\d+$/.test(s)) return s.replace(/^0+(?=\\d)/, '');
+  if (/^\d+$/.test(s)) return s.replace(/^0+(?=\d)/, '');
   return s;
 }
 
