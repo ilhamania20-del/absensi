@@ -1,7 +1,8 @@
 const DB_SHEETS = {
   USERS: ['user_id','username','password_salt','password_hash','nama_lengkap','role','kelas_akses','status','created_at','last_login'],
   SESSIONS: ['session_id','user_id','token_hash','created_at','expires_at','revoked'],
-  LOGIN_LOG: ['timestamp','username','success','reason']
+  LOGIN_LOG: ['timestamp','username','success','reason'],
+  AUDIT_LOG: ['timestamp','actor_user_id','actor_username','actor_name','action','target_type','target_id','target_username','details']
 };
 
 function getDb_() {
