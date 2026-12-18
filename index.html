@@ -1,34 +1,78 @@
 <!DOCTYPE html>
-<html>
+<html lang="id">
 <head>
   <base target="_top">
+  <meta charset="UTF-8">
   <?!= include('Styles'); ?>
 </head>
 <body>
-  <main class="page">
-    <section class="login-card" id="loginCard">
+  <section class="login-wrap" id="loginCard">
+    <div class="login-card">
       <div class="brand-mark">AS</div>
       <p class="eyebrow">SMA NEGERI 1 OGODEIDE</p>
       <h1>ABSENSI SISWA</h1>
       <p class="muted">Masuk menggunakan akun yang diberikan administrator.</p>
       <form id="loginForm">
         <label for="username">Username</label>
-        <input id="username" name="username" autocomplete="username" required maxlength="30">
+        <input id="username" autocomplete="username" required maxlength="30">
         <label for="password">Password</label>
-        <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="256">
+        <input id="password" type="password" autocomplete="current-password" required maxlength="256">
         <button id="loginButton" type="submit">Masuk</button>
       </form>
-      <p id="message" class="message" role="status" aria-live="polite"></p>
+      <p id="loginMessage" class="message" role="status"></p>
       <p class="footnote">Akses khusus guru dan administrator.</p>
-    </section>
-    <section class="dashboard-card hidden" id="dashboard">
-      <p class="eyebrow">DASHBOARD</p>
-      <h1 id="welcome">Selamat datang</h1>
-      <p id="roleLabel" class="muted"></p>
-      <p>Fondasi autentikasi berhasil dijalankan. Modul absensi akan ditambahkan pada tahap berikutnya.</p>
-      <button id="logoutButton" class="secondary" type="button">Keluar</button>
-    </section>
-  </main>
+    </div>
+  </section>
+
+  <div id="appShell" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="side-brand"><div class="brand-mark small">AS</div><div><b>ABSENSI SISWA</b><small>SMA NEGERI 1 OGODEIDE</small></div></div>
+      <nav>
+        <button class="nav-item active" data-page="dashboardPage">▦ <span>Dashboard</span></button>
+        <button class="nav-item" data-page="studentsPage">♙ <span>Data Siswa</span></button>
+      </nav>
+      <div class="side-bottom"><div class="profile"><div class="avatar" id="userInitial">A</div><div><b id="sideUserName">Administrator</b><small id="sideUserRole">ADMIN</small></div></div><button id="logoutButton" class="logout-button">Keluar</button></div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar"><div><span class="eyebrow left">SISTEM INFORMASI SEKOLAH</span><h2 id="pageTitle">Dashboard</h2></div><div class="date-label" id="todayLabel"></div></header>
+
+      <section id="dashboardPage" class="page-section">
+        <div class="welcome-panel"><div><span class="welcome-kicker">SELAMAT DATANG</span><h1 id="welcomeName">Administrator</h1><p>Kelola data siswa dan persiapkan pencatatan kehadiran sekolah.</p></div><div class="welcome-icon">▦</div></div>
+        <div class="stats-grid">
+          <article class="stat-card"><span class="stat-label">Jumlah Siswa Aktif</span><strong id="totalStudents">0</strong><small>Terdaftar dalam database</small></article>
+          <article class="stat-card"><span class="stat-label">Hadir Hari Ini</span><strong>—</strong><small>Modul absensi tahap berikutnya</small></article>
+          <article class="stat-card"><span class="stat-label">Sakit / Izin</span><strong>—</strong><small>Modul absensi tahap berikutnya</small></article>
+          <article class="stat-card"><span class="stat-label">Alpa</span><strong>—</strong><small>Modul absensi tahap berikutnya</small></article>
+        </div>
+        <div class="content-card"><div class="card-heading"><div><h3>Langkah awal</h3><p>Pastikan data siswa sudah dimasukkan sebelum melakukan absensi.</p></div><button class="primary-btn" data-go="studentsPage">Kelola Data Siswa</button></div><div class="notice"><b>Informasi:</b> Rekap kehadiran akan ditampilkan setelah modul absensi selesai dibangun dan digunakan.</div></div>
+      </section>
+
+      <section id="studentsPage" class="page-section hidden">
+        <div class="content-card">
+          <div class="card-heading"><div><h3>Data Siswa</h3><p>Tambah, cari, dan kelola data peserta didik.</p></div><button id="addStudentButton" class="primary-btn">＋ Tambah Siswa</button></div>
+          <div class="toolbar"><input id="studentSearch" placeholder="Cari nama atau NIS/NISN..." type="search"><select id="classFilter"><option value="">Semua kelas</option></select><button id="refreshStudents" class="outline-btn">Muat ulang</button></div>
+          <div id="studentMessage" class="inline-message"></div>
+          <div class="table-wrap"><table><thead><tr><th>No.</th><th>NIS/NISN</th><th>Nama siswa</th><th>Kelas</th><th>L/P</th><th>Status</th><th>Aksi</th></tr></thead><tbody id="studentTableBody"><tr><td colspan="7" class="empty">Memuat data siswa...</td></tr></tbody></table></div>
+          <div class="table-foot" id="studentCount">0 siswa</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="studentModal" class="modal hidden">
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-card"><div class="modal-heading"><div><h3 id="modalTitle">Tambah Siswa</h3><p>Lengkapi informasi peserta didik.</p></div><button class="icon-button" type="button" data-close-modal>×</button></div>
+      <form id="studentForm">
+        <input id="studentId" type="hidden">
+        <label for="studentNis">NIS/NISN</label><input id="studentNis" required maxlength="30">
+        <label for="studentName">Nama lengkap</label><input id="studentName" required maxlength="100">
+        <label for="studentClass">Kelas</label><input id="studentClass" required maxlength="30" placeholder="Contoh: X-A">
+        <label for="studentGender">Jenis kelamin</label><select id="studentGender" required><option value="">Pilih jenis kelamin</option><option value="L">Laki-laki</option><option value="P">Perempuan</option></select>
+        <p id="formMessage" class="message"></p><div class="modal-actions"><button type="button" class="outline-btn" data-close-modal>Batal</button><button id="saveStudentButton" type="submit" class="primary-btn">Simpan Siswa</button></div>
+      </form>
+    </div>
+  </div>
   <?!= include('Client'); ?>
 </body>
 </html>
