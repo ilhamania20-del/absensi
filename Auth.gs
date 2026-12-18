@@ -241,3 +241,50 @@ function updateUserLastLogin_(userId, date) {
 function logLogin_(username, success, reason) {
   appendObject_('LOGIN_LOG', { timestamp: new Date(), username: username, success: success, reason: reason });
 }
+
+/** Memperbarui identitas dan kelas akses akun GURU. ADMIN tidak dapat diubah di sini. */
+function updateTeacher(token, userId, input) {
+  requireRole_(token, ['ADMIN']);
+  const id = String(userId || '').trim();
+  const data = input || {};
+  const name = String(data.nama_lengkap || '').trim();
+  const username = String(data.username || '').trim().toLowerCase();
+  const classes = String(data.kelas_akses || '').trim();
+  if (!id) throw new Error('Identitas akun tidak valid.');
+  if (!name || name.length > 100) throw new Error('Nama lengkap wajib diisi (maksimal 100 karakter).');
+  if (!/^[a-z0-9._-]{4,30}$/.test(username)) throw new Error('Username harus 4-30 karakter dan hanya berisi huruf kecil, angka, titik, _ atau -.');
+  if (!classes || classes.length > 300) throw new Error('Kelas akses wajib diisi (maksimal 300 karakter).');
+  const sh = sheet_('USERS');
+  const rows = rowsAsObjects_('USERS');
+  const target = rows.find(u => String(u.user_id) === id);
+  if (!target || String(target.role) !== 'GURU') throw new Error('Akun guru tidak ditemukan.');
+  if (rows.some(u => String(u.user_id) !== id && String(u.username).toLowerCase() === username)) throw new Error('Username sudah digunakan akun lain.');
+  const values = sh.getDataRange().getValues();
+  const row = values.findIndex((r,i) => i > 0 && String(r[0]) === id) + 1;
+  if (row < 2) throw new Error('Akun guru tidak ditemukan.');
+  sh.getRange(row, 2).setValue(username);
+  sh.getRange(row, 5).setValue(name);
+  sh.getRange(row, 7).setValue(classes);
+  return {ok:true, message:'Data akun guru berhasil diperbarui.'};
+}
+
+/** Mengatur password baru dan mencabut seluruh sesi lama milik guru tersebut. */
+function resetTeacherPassword(token, userId, newPassword) {
+  requireRole_(token, ['ADMIN']);
+  const id = String(userId || '').trim();
+  const password = String(newPassword || '');
+  if (!id) throw new Error('Identitas akun tidak valid.');
+  if (password.length < 12 || password.length > 256) throw new Error('Password baru harus 12-256 karakter.');
+  const sh = sheet_('USERS');
+  const values = sh.getDataRange().getValues();
+  let row = -1;
+  for (let i = 1; i < values.length; i++) {
+    if (String(values[i][0]) === id && String(values[i][5]) === 'GURU') { row = i + 1; break; }
+  }
+  if (row < 2) throw new Error('Akun guru tidak ditemukan.');
+  const salt = Utilities.getUuid() + Utilities.getUuid();
+  sh.getRange(row, 3).setValue(salt);
+  sh.getRange(row, 4).setValue(passwordHash_(password, salt));
+  revokeUserSessions_(id);
+  return {ok:true, message:'Password berhasil diatur ulang. Guru harus login kembali menggunakan password baru.'};
+}
