@@ -427,3 +427,38 @@ function revokeAllTeacherSessions(token, userId) {
     lock.releaseLock();
   }
 }
+
+
+/** Menghapus permanen akun GURU tanpa menghapus riwayat login atau data sekolah. */
+function deleteTeacher(token, userId) {
+  requireRole_(token, ['ADMIN']);
+  const id = String(userId || '').trim();
+  if (!id) throw new Error('Identitas akun tidak valid.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const sh = sheet_('USERS');
+    const values = sh.getDataRange().getValues();
+    let row = -1;
+    let username = '';
+    for (let i = 1; i < values.length; i++) {
+      if (String(values[i][0]) === id) {
+        if (String(values[i][5]) !== 'GURU') {
+          throw new Error('Hanya akun GURU yang dapat dihapus. Akun ADMIN dilindungi.');
+        }
+        row = i + 1;
+        username = String(values[i][1] || '');
+        break;
+      }
+    }
+    if (row < 2) throw new Error('Akun guru tidak ditemukan atau sudah dihapus.');
+    revokeUserSessions_(id);
+    sh.deleteRow(row);
+    return {
+      ok: true,
+      message: 'Akun guru ' + username + ' berhasil dihapus. Riwayat login dan seluruh data siswa/absensi tetap dipertahankan.'
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
