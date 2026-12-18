@@ -123,3 +123,68 @@ function listStudentClasses(token) {
   if (allowed) classes = classes.filter(c => allowed.includes(c));
   return { ok: true, classes: classes };
 }
+
+
+/**
+ * Impor massal siswa dari Excel yang sudah dibaca di browser.
+ * NIS/NISN yang sudah ada (aktif maupun nonaktif) dilewati, tidak ditimpa.
+ */
+function importStudents(token, inputRows) {
+  requireRole_(token, ['ADMIN']);
+  if (!Array.isArray(inputRows) || !inputRows.length) {
+    throw new Error('Tidak ada baris data untuk diimpor.');
+  }
+  if (inputRows.length > 500) {
+    throw new Error('Maksimal 500 siswa untuk satu kali impor. Bagi file menjadi beberapa bagian.');
+  }
+
+  const sh = studentSheet_();
+  const existing = studentRows_();
+  const known = new Set(existing.map(s => String(s.nis_nisn || '').trim().toLowerCase()));
+  const accepted = [];
+  const errors = [];
+  let skipped = 0;
+
+  inputRows.forEach((raw, index) => {
+    const line = index + 2;
+    const d = raw || {};
+    const nis = String(d.nis_nisn == null ? '' : d.nis_nisn).trim();
+    const nama = String(d.nama == null ? '' : d.nama).trim();
+    const kelas = String(d.kelas == null ? '' : d.kelas).trim();
+    const gender = String(d.jenis_kelamin == null ? '' : d.jenis_kelamin).trim().toUpperCase();
+
+    let problem = '';
+    if (!nis || nis.length > 30) problem = 'NIS/NISN kosong atau lebih dari 30 karakter';
+    else if (!nama || nama.length > 100) problem = 'Nama kosong atau lebih dari 100 karakter';
+    else if (!kelas || kelas.length > 30) problem = 'Kelas kosong atau lebih dari 30 karakter';
+    else if (!['L','P'].includes(gender)) problem = 'Jenis kelamin harus L atau P';
+
+    const key = nis.toLowerCase();
+    if (!problem && known.has(key)) {
+      skipped++;
+      return;
+    }
+    if (problem) {
+      errors.push({baris:line, nis_nisn:nis, alasan:problem});
+      return;
+    }
+
+    known.add(key);
+    const now = new Date();
+    accepted.push([Utilities.getUuid(), nis, nama, kelas, gender, 'AKTIF', now, now]);
+  });
+
+  if (accepted.length) {
+    const startRow = sh.getLastRow() + 1;
+    sh.getRange(startRow, 1, accepted.length, STUDENT_HEADERS.length).setValues(accepted);
+  }
+
+  return {
+    ok:true,
+    inserted:accepted.length,
+    skipped:skipped,
+    invalid:errors.length,
+    errors:errors.slice(0,30),
+    message:accepted.length + ' siswa berhasil diimpor; ' + skipped + ' duplikat dilewati; ' + errors.length + ' baris tidak valid.'
+  };
+}
