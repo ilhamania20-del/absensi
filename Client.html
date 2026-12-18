@@ -113,6 +113,149 @@ async function loadStudents() {
     $('studentTableBody').innerHTML = '<tr><td colspan="7" class="empty">'+esc(err.message)+'</td></tr>';
   }
 }
+
+let parsedImportRows = [];
+function normalizeImportHeader(value) {
+  return String(value || '').toLowerCase().replace(/[\\s_./-]+/g,'').replace(/[^a-z0-9]/g,'');
+}
+function normalizeImportGender(value) {
+  const v = String(value || '').trim().toUpperCase();
+  if (['L','LAKI-LAKI','LAKILAKI','LAKI','PRIA'].includes(v)) return 'L';
+  if (['P','PEREMPUAN','WANITA'].includes(v)) return 'P';
+  return v;
+}
+function showImportPanel(show) {
+  $('importPanel').classList.toggle('hidden', !show);
+  if (!show) {
+    parsedImportRows = [];
+    $('studentExcelFile').value = '';
+    $('importPreviewWrap').classList.add('hidden');
+    $('importPreviewBody').innerHTML = '';
+    $('importSummary').textContent = '';
+    $('runStudentImport').disabled = true;
+    $('importFileMessage').textContent = 'Data akan diperiksa dan ditampilkan terlebih dahulu sebelum disimpan.';
+  }
+}
+$('importStudentsButton').addEventListener('click', () => showImportPanel($('importPanel').classList.contains('hidden')));
+$('cancelStudentImport').addEventListener('click', () => showImportPanel(false));
+
+$('downloadStudentTemplate').addEventListener('click', () => {
+  if (typeof XLSX === 'undefined') {
+    showMessage($('studentMessage'), 'Pustaka Excel belum berhasil dimuat. Periksa koneksi internet lalu muat ulang halaman.');
+    return;
+  }
+  const ws = XLSX.utils.aoa_to_sheet([
+    ['NIS/NISN','Nama','Kelas','Jenis Kelamin'],
+    ['00123','Andi','X-A','L'],
+    ['00124','Siti','X-A','P']
+  ]);
+  ws['!cols'] = [{wch:18},{wch:28},{wch:14},{wch:18}];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Data Siswa');
+  XLSX.writeFile(wb, 'Template_Impor_Siswa.xlsx');
+});
+
+$('studentExcelFile').addEventListener('change', async event => {
+  const file = event.target.files && event.target.files[0];
+  parsedImportRows = [];
+  $('runStudentImport').disabled = true;
+  $('importPreviewWrap').classList.add('hidden');
+  $('importPreviewBody').innerHTML = '';
+  if (!file) return;
+  if (!/\\.xlsx?$/i.test(file.name)) {
+    showMessage($('studentMessage'), 'Pilih file Excel dengan format .xlsx atau .xls.');
+    return;
+  }
+  if (typeof XLSX === 'undefined') {
+    showMessage($('studentMessage'), 'Pustaka pembaca Excel belum dimuat. Periksa koneksi internet lalu muat ulang halaman.');
+    return;
+  }
+  try {
+    $('importFileMessage').textContent = 'Membaca file Excel...';
+    const buffer = await file.arrayBuffer();
+    const workbook = XLSX.read(buffer, {type:'array', cellText:true, cellDates:false});
+    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+    const matrix = XLSX.utils.sheet_to_json(sheet, {header:1, defval:'', raw:false});
+    if (matrix.length < 2) throw new Error('File belum berisi baris data siswa.');
+    const headers = matrix[0].map(normalizeImportHeader);
+    const findColumn = aliases => headers.findIndex(h => aliases.includes(h));
+    const cols = {
+      nis_nisn:findColumn(['nisnisn','nis','nisn','nomorinduksiswa']),
+      nama:findColumn(['nama','namasiswa','namalengkap']),
+      kelas:findColumn(['kelas','rombel']),
+      jenis_kelamin:findColumn(['jenis kelamin','jeniskelamin','jk','gender'].map(normalizeImportHeader))
+    };
+    const missing = Object.entries(cols).filter(([,i]) => i < 0).map(([k]) => k);
+    if (missing.length) throw new Error('Kolom wajib belum ditemukan: ' + missing.join(', ') + '. Gunakan template yang disediakan.');
+    parsedImportRows = matrix.slice(1).map((row, i) => ({
+      sourceRow:i+2,
+      nis_nisn:String(row[cols.nis_nisn] == null ? '' : row[cols.nis_nisn]).trim(),
+      nama:String(row[cols.nama] == null ? '' : row[cols.nama]).trim(),
+      kelas:String(row[cols.kelas] == null ? '' : row[cols.kelas]).trim(),
+      jenis_kelamin:normalizeImportGender(row[cols.jenis_kelamin])
+    })).filter(r => r.nis_nisn || r.nama || r.kelas || r.jenis_kelamin);
+    if (!parsedImportRows.length) throw new Error('Tidak ditemukan baris siswa yang terisi.');
+    if (parsedImportRows.length > 500) throw new Error('Maksimal 500 siswa per proses impor. Pisahkan file menjadi beberapa bagian.');
+    const seen = new Set();
+    let invalid = 0, duplicate = 0;
+    $('importPreviewBody').innerHTML = parsedImportRows.map(r => {
+      const key = r.nis_nisn.toLowerCase();
+      let status = 'Siap diimpor';
+      if (!r.nis_nisn || !r.nama || !r.kelas || !['L','P'].includes(r.jenis_kelamin)) {
+        status = 'Data belum lengkap / tidak valid'; invalid++;
+      } else if (seen.has(key)) {
+        status = 'NIS/NISN ganda dalam file'; duplicate++;
+      }
+      if (key) seen.add(key);
+      return '<tr><td>'+r.sourceRow+'</td><td>'+esc(r.nis_nisn)+'</td><td>'+esc(r.nama)+'</td><td>'+esc(r.kelas)+'</td><td>'+esc(r.jenis_kelamin)+'</td><td>'+esc(status)+'</td></tr>';
+    }).join('');
+    $('importPreviewWrap').classList.remove('hidden');
+    $('importSummary').textContent = parsedImportRows.length+' baris dibaca; '+invalid+' tidak lengkap/tidak valid; '+duplicate+' duplikat dalam file. Duplikat terhadap database akan dilewati server.';
+    $('importFileMessage').textContent = 'Pratinjau file: '+file.name;
+    $('runStudentImport').disabled = false;
+  } catch (err) {
+    parsedImportRows = [];
+    $('importFileMessage').textContent = err.message;
+    showMessage($('studentMessage'), err.message);
+  }
+});
+
+$('runStudentImport').addEventListener('click', async () => {
+  if (!currentUser || currentUser.role !== 'ADMIN' || !parsedImportRows.length) return;
+  const ready = parsedImportRows.filter(r => r.nis_nisn && r.nama && r.kelas && ['L','P'].includes(r.jenis_kelamin));
+  const seen = new Set();
+  const unique = ready.filter(r => {
+    const key = r.nis_nisn.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key); return true;
+  }).map(({sourceRow,...r}) => r);
+  if (!unique.length) {
+    $('importFileMessage').textContent = 'Tidak ada baris valid untuk diimpor.';
+    return;
+  }
+  if (!confirm('Impor '+unique.length+' data siswa valid ke database? Data dengan NIS/NISN yang sudah terdaftar akan dilewati.')) return;
+  const button = $('runStudentImport');
+  button.disabled = true;
+  button.textContent = 'Mengimpor...';
+  try {
+    const result = await callServer('importStudents', sessionToken, unique);
+    $('importFileMessage').textContent = result.message;
+    if (result.errors && result.errors.length) {
+      $('importFileMessage').textContent += ' Contoh kesalahan: ' + result.errors.slice(0,5).map(e => 'baris '+e.baris+': '+e.alasan).join('; ');
+    }
+    showMessage($('studentMessage'), result.message, true);
+    await loadStudents();
+    await refreshDashboard();
+    parsedImportRows = [];
+    $('runStudentImport').disabled = true;
+  } catch (err) {
+    showMessage($('studentMessage'), err.message);
+    button.disabled = false;
+  } finally {
+    button.textContent = 'Impor Data';
+  }
+});
+
 function renderStudents() {
   const q = $('studentSearch').value.trim().toLowerCase();
   const kelas = $('classFilter').value;
