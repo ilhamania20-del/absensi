@@ -150,6 +150,30 @@
       </form>
     </div>
   </div>
+  <div id="studentHistoryModal" class="modal hidden">
+    <div class="modal-backdrop" data-close-history></div>
+    <div class="modal-card history-modal-card">
+      <div class="modal-heading"><div><h3>Riwayat Absensi Siswa</h3><p id="studentHistoryName"></p><p id="studentHistoryIdentity" class="hint-text"></p></div><button class="icon-button" type="button" data-close-history>×</button></div>
+      <div class="attendance-toolbar">
+        <div><label for="historyStartDate">Dari tanggal</label><input id="historyStartDate" type="date"></div>
+        <div><label for="historyEndDate">Sampai tanggal</label><input id="historyEndDate" type="date"></div>
+        <button id="loadStudentHistoryButton" class="primary-btn" type="button">Tampilkan</button>
+      </div>
+      <div id="studentHistoryMessage" class="inline-message" role="status"></div>
+      <div class="stats-grid history-stats">
+        <article class="stat-card"><span class="stat-label">Hadir</span><strong id="historyHadir">0</strong></article>
+        <article class="stat-card"><span class="stat-label">Sakit</span><strong id="historySakit">0</strong></article>
+        <article class="stat-card"><span class="stat-label">Izin</span><strong id="historyIzin">0</strong></article>
+        <article class="stat-card"><span class="stat-label">Alpa</span><strong id="historyAlpa">0</strong></article>
+        <article class="stat-card"><span class="stat-label">Total</span><strong id="historyTotal">0</strong></article>
+        <article class="stat-card"><span class="stat-label">% Hadir</span><strong id="historyPercent">0%</strong></article>
+      </div>
+      <div class="table-wrap"><table class="history-table"><thead><tr><th>No.</th><th>Tanggal</th><th>Kelas</th><th>Status</th></tr></thead><tbody id="studentHistoryBody"><tr><td colspan="4" class="empty">Pilih rentang tanggal.</td></tr></tbody></table></div>
+      <div class="modal-actions"><button type="button" class="outline-btn" data-close-history>Tutup</button></div>
+      <p class="hint-text">Riwayat menampilkan catatan absensi yang tersimpan. Persentase dihitung dari jumlah catatan pada rentang tanggal yang dipilih.</p>
+    </div>
+  </div>
+
   <div id="teacherModal" class="modal hidden">
     <div class="modal-backdrop" data-close-teacher></div>
     <div class="modal-card"><div class="modal-heading"><div><h3>Buat Akun Guru</h3><p>Username dan kata sandi akan digunakan guru untuk login.</p></div><button class="icon-button" type="button" data-close-teacher>×</button></div>
