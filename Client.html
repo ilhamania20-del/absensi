@@ -11,9 +11,10 @@ function showMessage(el, text, good) { el.textContent = text || ''; el.style.col
 function activatePage(pageId) {
   document.querySelectorAll('.page-section').forEach(x => x.classList.toggle('hidden', x.id !== pageId));
   document.querySelectorAll('.nav-item').forEach(x => x.classList.toggle('active', x.dataset.page === pageId));
-  $('pageTitle').textContent = pageId === 'studentsPage' ? 'Data Siswa' : (pageId === 'attendancePage' ? 'Absensi Siswa' : (pageId === 'usersPage' ? 'Manajemen Akun' : 'Dashboard'));
+  $('pageTitle').textContent = pageId === 'studentsPage' ? 'Data Siswa' : (pageId === 'attendancePage' ? 'Absensi Siswa' : (pageId === 'reportsPage' ? 'Rekapitulasi Kehadiran' : (pageId === 'usersPage' ? 'Manajemen Akun' : 'Dashboard')));
   if (pageId === 'studentsPage') loadStudents();
   if (pageId === 'attendancePage') prepareAttendance();
+  if (pageId === 'reportsPage') prepareReports();
   if (pageId === 'usersPage') loadUsers();
 }
 function enterApp(user) {
@@ -205,6 +206,85 @@ async function loadUsers() {
     $('userTableBody').innerHTML = '<tr><td colspan="6" class="empty">'+esc(err.message)+'</td></tr>';
   }
 }
+
+
+
+let reportClassesReady = false;
+function reportDateString(d) {
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
+function getReportDateRange() {
+  const selected = $('reportDate').value || localDateValue();
+  const p = selected.split('-').map(Number);
+  const date = new Date(p[0], p[1]-1, p[2]);
+  let start = new Date(date), end = new Date(date);
+  const period = $('reportPeriod').value;
+  if (period === 'weekly') {
+    const day = (date.getDay() + 6) % 7;
+    start.setDate(date.getDate() - day);
+    end = new Date(start); end.setDate(start.getDate() + 6);
+  } else if (period === 'monthly') {
+    start = new Date(date.getFullYear(), date.getMonth(), 1);
+    end = new Date(date.getFullYear(), date.getMonth()+1, 0);
+  } else if (period === 'semester') {
+    if (date.getMonth() >= 6) {
+      start = new Date(date.getFullYear(), 6, 1);
+      end = new Date(date.getFullYear(), 11, 31);
+    } else {
+      start = new Date(date.getFullYear(), 0, 1);
+      end = new Date(date.getFullYear(), 5, 30);
+    }
+  }
+  return {startDate:reportDateString(start),endDate:reportDateString(end)};
+}
+async function prepareReports() {
+  if (!sessionToken) return;
+  if (!$('reportDate').value) $('reportDate').value = localDateValue();
+  if (!reportClassesReady) {
+    try {
+      const result = await callServer('listStudentClasses', sessionToken);
+      $('reportClass').innerHTML = '<option value="">Semua kelas</option>' + (result.classes || []).map(c => '<option value="'+esc(c)+'">'+esc(c)+'</option>').join('');
+      reportClassesReady = true;
+    } catch (err) { showMessage($('reportMessage'), err.message); return; }
+  }
+  await loadAttendanceReport();
+}
+async function loadAttendanceReport() {
+  if (!sessionToken) return;
+  const range = getReportDateRange();
+  $('reportRange').textContent = 'Rentang laporan: ' + range.startDate + ' sampai ' + range.endDate;
+  $('reportTableBody').innerHTML = '<tr><td colspan="10" class="empty">Memuat laporan...</td></tr>';
+  showMessage($('reportMessage'), 'Memuat rekapitulasi...');
+  $('loadReportButton').disabled = true;
+  try {
+    const result = await callServer('getAttendanceReport', sessionToken, {
+      startDate:range.startDate, endDate:range.endDate,
+      kelas:$('reportClass').value, q:$('reportSearch').value.trim()
+    });
+    const s = result.summary || {};
+    $('reportHadir').textContent = s.HADIR || 0;
+    $('reportSakit').textContent = s.SAKIT || 0;
+    $('reportIzin').textContent = s.IZIN || 0;
+    $('reportAlpa').textContent = s.ALPA || 0;
+    $('reportTotal').textContent = s.total || 0;
+    $('reportStudentCount').textContent = (result.students || []).length;
+    const rows = result.students || [];
+    $('reportTableBody').innerHTML = rows.length ? rows.map((r,i) =>
+      '<tr><td>'+(i+1)+'</td><td>'+esc(r.kelas)+'</td><td>'+esc(r.nis_nisn)+'</td><td><b>'+esc(r.nama)+'</b></td><td>'+r.HADIR+'</td><td>'+r.SAKIT+'</td><td>'+r.IZIN+'</td><td>'+r.ALPA+'</td><td>'+r.total+'</td><td>'+r.percentage+'%</td></tr>'
+    ).join('') : '<tr><td colspan="10" class="empty">Belum ada catatan absensi pada periode dan filter ini.</td></tr>';
+    showMessage($('reportMessage'), 'Rekapitulasi berhasil dimuat.', true);
+  } catch (err) {
+    $('reportTableBody').innerHTML = '<tr><td colspan="10" class="empty">'+esc(err.message)+'</td></tr>';
+    showMessage($('reportMessage'), err.message);
+  } finally {
+    $('loadReportButton').disabled = false;
+  }
+}
+$('loadReportButton').addEventListener('click', loadAttendanceReport);
+$('reportPeriod').addEventListener('change', loadAttendanceReport);
+$('reportDate').addEventListener('change', loadAttendanceReport);
+$('reportClass').addEventListener('change', loadAttendanceReport);
+$('reportSearch').addEventListener('keydown', event => { if (event.key === 'Enter') loadAttendanceReport(); });
 
 
 let attendanceCache = [];
