@@ -24,6 +24,14 @@ function studentSheet_() {
   return sh;
 }
 
+// Kunci pembanding NIS/NISN: angka dibandingkan tanpa nol di depan
+// agar data lama seperti "101" cocok dengan Excel "00101".
+function canonicalNisKey_(value) {
+  const s = String(value == null ? '' : value).trim().toLowerCase();
+  if (/^\\d+$/.test(s)) return s.replace(/^0+(?=\\d)/, '');
+  return s;
+}
+
 function studentRows_() {
   const sh = studentSheet_();
   const values = sh.getDataRange().getValues();
@@ -86,7 +94,7 @@ function saveStudent(token, input) {
 
   const sh = studentSheet_();
   const rows = studentRows_();
-  const duplicate = rows.find(s => s.nis_nisn.toLowerCase() === nis.toLowerCase() && s.student_id !== id);
+  const duplicate = rows.find(s => canonicalNisKey_(s.nis_nisn) === canonicalNisKey_(nis) && s.student_id !== id);
   if (duplicate) throw new Error('NIS/NISN sudah digunakan oleh siswa lain.');
 
   const now = new Date();
@@ -140,7 +148,7 @@ function importStudents(token, inputRows) {
 
   const sh = studentSheet_();
   const existing = studentRows_();
-  const known = new Set(existing.map(s => String(s.nis_nisn || '').trim().toLowerCase()));
+  const known = new Set(existing.map(s => canonicalNisKey_(s.nis_nisn)));
   const accepted = [];
   const errors = [];
   let skipped = 0;
@@ -159,7 +167,7 @@ function importStudents(token, inputRows) {
     else if (!kelas || kelas.length > 30) problem = 'Kelas kosong atau lebih dari 30 karakter';
     else if (!['L','P'].includes(gender)) problem = 'Jenis kelamin harus L atau P';
 
-    const key = nis.toLowerCase();
+    const key = canonicalNisKey_(nis);
     if (!problem && known.has(key)) {
       skipped++;
       return;
