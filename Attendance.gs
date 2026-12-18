@@ -172,6 +172,42 @@ function saveAttendance(token, dateValue, classValue, records) {
   }
 }
 
+
+/**
+ * Menghapus catatan absensi untuk satu tanggal dan satu kelas.
+ * Hanya ADMIN yang boleh menjalankan operasi ini.
+ */
+function resetAttendance(token, dateValue, classValue) {
+  const auth = requireRole_(token, ['ADMIN']);
+  const tanggal = validateAttendanceDate_(dateValue);
+  const kelas = String(classValue || '').trim();
+  if (!kelas) throw new Error('Silakan pilih kelas yang akan direset.');
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const sh = attendanceSheet_();
+    const matches = attendanceRows_()
+      .filter(a => a.tanggal === tanggal && a.kelas === kelas)
+      .map(a => a.row)
+      .sort((a, b) => b - a);
+
+    matches.forEach(rowNumber => sh.deleteRow(rowNumber));
+
+    return {
+      ok: true,
+      deleted: matches.length,
+      tanggal: tanggal,
+      kelas: kelas,
+      message: matches.length
+        ? matches.length + ' catatan absensi kelas ' + kelas + ' tanggal ' + tanggal + ' berhasil dihapus.'
+        : 'Tidak ditemukan catatan absensi untuk kelas ' + kelas + ' tanggal ' + tanggal + '.'
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function getAttendanceSummary(token, dateValue) {
   const auth = requireRole_(token, ['ADMIN', 'GURU']);
   const tanggal = validateAttendanceDate_(dateValue);
