@@ -11,8 +11,9 @@ function showMessage(el, text, good) { el.textContent = text || ''; el.style.col
 function activatePage(pageId) {
   document.querySelectorAll('.page-section').forEach(x => x.classList.toggle('hidden', x.id !== pageId));
   document.querySelectorAll('.nav-item').forEach(x => x.classList.toggle('active', x.dataset.page === pageId));
-  $('pageTitle').textContent = pageId === 'studentsPage' ? 'Data Siswa' : (pageId === 'usersPage' ? 'Manajemen Akun' : 'Dashboard');
+  $('pageTitle').textContent = pageId === 'studentsPage' ? 'Data Siswa' : (pageId === 'attendancePage' ? 'Absensi Siswa' : (pageId === 'usersPage' ? 'Manajemen Akun' : 'Dashboard'));
   if (pageId === 'studentsPage') loadStudents();
+  if (pageId === 'attendancePage') prepareAttendance();
   if (pageId === 'usersPage') loadUsers();
 }
 function enterApp(user) {
@@ -185,5 +186,84 @@ async function loadUsers() {
     $('userTableBody').innerHTML = '<tr><td colspan="6" class="empty">'+esc(err.message)+'</td></tr>';
   }
 }
+
+
+let attendanceCache = [];
+function localDateValue() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
+async function prepareAttendance() {
+  if (!sessionToken) return;
+  if (!$('attendanceDate').value) $('attendanceDate').value = localDateValue();
+  try {
+    const result = await callServer('listStudentClasses', sessionToken);
+    const classes = result.classes || [];
+    const current = $('attendanceClass').value;
+    $('attendanceClass').innerHTML = '<option value="">Pilih kelas</option>' + classes.map(c => '<option value="' + esc(c) + '">' + esc(c) + '</option>').join('');
+    if (current && classes.includes(current)) $('attendanceClass').value = current;
+    else if (classes.length) $('attendanceClass').value = classes[0];
+    if ($('attendanceClass').value) await loadAttendance();
+    else {
+      $('attendanceTableBody').innerHTML = '<tr><td colspan="4" class="empty">Belum ada kelas yang dapat diakses pada akun ini.</td></tr>';
+      $('saveAttendanceButton').disabled = true;
+    }
+  } catch (err) {
+    showMessage($('attendanceMessage'), err.message);
+  }
+}
+async function loadAttendance() {
+  if (!sessionToken) return;
+  const date = $('attendanceDate').value;
+  const kelas = $('attendanceClass').value;
+  if (!date || !kelas) {
+    showMessage($('attendanceMessage'), 'Pilih tanggal dan kelas terlebih dahulu.');
+    return;
+  }
+  $('loadAttendanceButton').disabled = true;
+  $('attendanceTableBody').innerHTML = '<tr><td colspan="4" class="empty">Memuat daftar siswa...</td></tr>';
+  $('saveAttendanceButton').disabled = true;
+  showMessage($('attendanceMessage'), '');
+  try {
+    const result = await callServer('getAttendanceData', sessionToken, date, kelas);
+    attendanceCache = result.students || [];
+    renderAttendance();
+    showMessage($('attendanceMessage'), 'Data absensi berhasil dimuat.', true);
+  } catch (err) {
+    attendanceCache = [];
+    $('attendanceTableBody').innerHTML = '<tr><td colspan="4" class="empty">' + esc(err.message) + '</td></tr>';
+    $('attendanceCount').textContent = '0 siswa';
+    showMessage($('attendanceMessage'), err.message);
+  } finally {
+    $('loadAttendanceButton').disabled = false;
+  }
+}
+function renderAttendance() {
+  const options = ['HADIR','SAKIT','IZIN','ALPA'];
+  $('attendanceTableBody').innerHTML = attendanceCache.length ? attendanceCache.map((s,i) => {
+    const current = s.status || 'HADIR';
+    return '<tr><td>'+(i+1)+'</td><td>'+esc(s.nis_nisn)+'</td><td><b>'+esc(s.nama)+'</b></td><td><select class="attendance-status" data-attendance-id="'+esc(s.student_id)+'">'+options.map(v => '<option value="'+v+'" '+(current === v ? 'selected' : '')+'>'+v+'</option>').join('')+'</select></td></tr>';
+  }).join('') : '<tr><td colspan="4" class="empty">Tidak ada siswa aktif pada kelas ini.</td></tr>';
+  $('attendanceCount').textContent = attendanceCache.length + ' siswa';
+  $('saveAttendanceButton').disabled = attendanceCache.length === 0;
+}
+$('loadAttendanceButton').addEventListener('click', loadAttendance);
+$('attendanceClass').addEventListener('change', loadAttendance);
+$('attendanceDate').addEventListener('change', loadAttendance);
+$('saveAttendanceButton').addEventListener('click', async () => {
+  if (!attendanceCache.length) return;
+  const records = Array.from(document.querySelectorAll('.attendance-status')).map(el => ({student_id:el.dataset.attendanceId,status:el.value}));
+  $('saveAttendanceButton').disabled = true;
+  showMessage($('attendanceMessage'), 'Menyimpan absensi...');
+  try {
+    const result = await callServer('saveAttendance', sessionToken, $('attendanceDate').value, $('attendanceClass').value, records);
+    showMessage($('attendanceMessage'), result.message || 'Absensi berhasil disimpan.', true);
+    await loadAttendance();
+  } catch (err) {
+    showMessage($('attendanceMessage'), err.message);
+  } finally {
+    $('saveAttendanceButton').disabled = attendanceCache.length === 0;
+  }
+});
 
 </script>
