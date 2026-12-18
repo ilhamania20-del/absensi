@@ -31,6 +31,7 @@
         <button class="nav-item active" data-page="dashboardPage">▦ <span>Dashboard</span></button>
         <button class="nav-item" data-page="studentsPage">♙ <span>Data Siswa</span></button>
         <button class="nav-item" data-page="attendancePage">✓ <span>Absensi</span></button>
+        <button class="nav-item" data-page="reportsPage">▤ <span>Rekapitulasi</span></button>
         <button class="nav-item admin-only" data-page="usersPage">♧ <span>Manajemen Akun</span></button>
       </nav>
       <div class="side-bottom"><div class="profile"><div class="avatar" id="userInitial">A</div><div><b id="sideUserName">Administrator</b><small id="sideUserRole">ADMIN</small></div></div><button id="logoutButton" class="logout-button">Keluar</button></div>
@@ -73,6 +74,32 @@
           <div class="attendance-summary"><span id="attendanceCount">0 siswa</span><span>Pilih status setiap siswa sebelum menyimpan.</span></div>
           <div class="table-wrap"><table class="attendance-table"><thead><tr><th>No.</th><th>NIS/NISN</th><th>Nama Siswa</th><th>Status Kehadiran</th></tr></thead><tbody id="attendanceTableBody"><tr><td colspan="4" class="empty">Pilih tanggal dan kelas, lalu tekan Muat Data.</td></tr></tbody></table></div>
           <div class="attendance-footer"><span class="hint-text">Periksa kembali data sebelum menyimpan.</span><button id="saveAttendanceButton" class="primary-btn" type="button" disabled>Simpan Absensi</button></div>
+        </div>
+      </section>
+
+
+      <section id="reportsPage" class="page-section hidden">
+        <div class="content-card">
+          <div class="card-heading"><div><h3>Rekapitulasi Kehadiran</h3><p>Laporan harian, mingguan, bulanan, dan semester sesuai hak akses akun.</p></div></div>
+          <div class="report-toolbar">
+            <div><label for="reportPeriod">Periode laporan</label><select id="reportPeriod"><option value="daily">Harian</option><option value="weekly">Mingguan</option><option value="monthly">Bulanan</option><option value="semester">Semester</option></select></div>
+            <div><label for="reportDate">Tanggal acuan</label><input id="reportDate" type="date"></div>
+            <div><label for="reportClass">Kelas</label><select id="reportClass"><option value="">Semua kelas</option></select></div>
+            <div><label for="reportSearch">Cari siswa</label><input id="reportSearch" type="search" placeholder="Nama atau NIS/NISN"></div>
+            <button id="loadReportButton" class="primary-btn" type="button">Tampilkan Rekap</button>
+          </div>
+          <div id="reportRange" class="hint-text">Pilih periode dan tanggal acuan.</div>
+          <div id="reportMessage" class="inline-message" role="status"></div>
+          <div class="stats-grid report-stats">
+            <article class="stat-card"><span class="stat-label">Hadir</span><strong id="reportHadir">0</strong></article>
+            <article class="stat-card"><span class="stat-label">Sakit</span><strong id="reportSakit">0</strong></article>
+            <article class="stat-card"><span class="stat-label">Izin</span><strong id="reportIzin">0</strong></article>
+            <article class="stat-card"><span class="stat-label">Alpa</span><strong id="reportAlpa">0</strong></article>
+            <article class="stat-card"><span class="stat-label">Total Catatan</span><strong id="reportTotal">0</strong></article>
+            <article class="stat-card"><span class="stat-label">Siswa Ditampilkan</span><strong id="reportStudentCount">0</strong></article>
+          </div>
+          <div class="table-wrap"><table class="report-table"><thead><tr><th>No.</th><th>Kelas</th><th>NIS/NISN</th><th>Nama Siswa</th><th>Hadir</th><th>Sakit</th><th>Izin</th><th>Alpa</th><th>Total</th><th>% Hadir</th></tr></thead><tbody id="reportTableBody"><tr><td colspan="10" class="empty">Pilih periode, lalu tekan Tampilkan Rekap.</td></tr></tbody></table></div>
+          <div class="table-foot">Persentase dihitung dari jumlah catatan absensi siswa pada rentang tanggal yang dipilih. Semester mengikuti kalender sekolah: Januari–Juni (Genap) dan Juli–Desember (Ganjil).</div>
         </div>
       </section>
 
