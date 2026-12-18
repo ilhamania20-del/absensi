@@ -19,4 +19,12 @@ label{display:block;font-size:12px;font-weight:750;color:#34445e;margin:15px 0 7
 .attendance-toolbar{display:flex;align-items:flex-end;gap:12px;margin:4px 0 15px;flex-wrap:wrap}.attendance-toolbar>div{min-width:180px;flex:0 1 230px}.attendance-toolbar label{margin-top:0}.attendance-toolbar button{min-height:42px}.attendance-summary{display:flex;justify-content:space-between;gap:10px;color:#718096;font-size:11px;margin:10px 0}.attendance-table{min-width:560px}.attendance-status{max-width:180px;padding:9px 10px;font-size:12px}.attendance-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:15px}.attendance-footer .hint-text{margin:0}@media(max-width:640px){.attendance-toolbar>div{flex:1 1 100%}.attendance-toolbar button{width:100%}.attendance-summary{flex-direction:column}.attendance-footer{align-items:stretch;flex-direction:column}.attendance-footer button{width:100%}}
 .hint-text{font-size:11px;color:#8190a5;margin:7px 0 0;line-height:1.5}.status-pill.inactive{background:#fff0ef;color:#b42318}
 .dashboard-filter{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin:18px 0}.dashboard-filter>div{width:min(100%,230px)}.dashboard-filter label{margin-top:0}.dashboard-filter input{min-width:190px}.dashboard-filter .inline-message{margin:0 0 10px}.dashboard-stats{grid-template-columns:repeat(3,minmax(0,1fr))}.dashboard-class-table{min-width:850px}@media(max-width:900px){.dashboard-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:640px){.dashboard-filter>div{width:100%}.dashboard-filter button{width:100%}.dashboard-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.report-toolbar{display:grid;grid-template-columns:1fr 1fr 1fr 1.4fr auto;gap:10px;align-items:end;margin:8px 0 14px}
+.report-toolbar label{margin-top:0}
+.report-toolbar button{min-height:42px;white-space:nowrap}
+.report-stats{grid-template-columns:repeat(3,minmax(0,1fr));margin:16px 0}
+.report-table{min-width:900px}
+@media(max-width:1050px){.report-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}.report-toolbar button{width:100%}}
+@media(max-width:640px){.report-toolbar{grid-template-columns:1fr}.report-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
