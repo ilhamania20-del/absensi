@@ -30,6 +30,7 @@
       <nav>
         <button class="nav-item active" data-page="dashboardPage">▦ <span>Dashboard</span></button>
         <button class="nav-item" data-page="studentsPage">♙ <span>Data Siswa</span></button>
+        <button class="nav-item" data-page="attendancePage">✓ <span>Absensi</span></button>
         <button class="nav-item admin-only" data-page="usersPage">♧ <span>Manajemen Akun</span></button>
       </nav>
       <div class="side-bottom"><div class="profile"><div class="avatar" id="userInitial">A</div><div><b id="sideUserName">Administrator</b><small id="sideUserRole">ADMIN</small></div></div><button id="logoutButton" class="logout-button">Keluar</button></div>
@@ -47,6 +48,21 @@
           <article class="stat-card"><span class="stat-label">Alpa</span><strong>—</strong><small>Modul absensi tahap berikutnya</small></article>
         </div>
         <div class="content-card"><div class="card-heading"><div><h3>Langkah awal</h3><p>Pastikan data siswa sudah dimasukkan sebelum melakukan absensi.</p></div><button class="primary-btn" data-go="studentsPage">Kelola Data Siswa</button></div><div class="notice"><b>Informasi:</b> Rekap kehadiran akan ditampilkan setelah modul absensi selesai dibangun dan digunakan.</div></div>
+      </section>
+
+      <section id="attendancePage" class="page-section hidden">
+        <div class="content-card">
+          <div class="card-heading"><div><h3>Absensi Siswa</h3><p>Pilih tanggal dan kelas untuk mencatat kehadiran siswa.</p></div></div>
+          <div class="attendance-toolbar">
+            <div><label for="attendanceDate">Tanggal</label><input id="attendanceDate" type="date"></div>
+            <div><label for="attendanceClass">Kelas</label><select id="attendanceClass"><option value="">Pilih kelas</option></select></div>
+            <button id="loadAttendanceButton" class="outline-btn" type="button">Muat Data</button>
+          </div>
+          <div id="attendanceMessage" class="inline-message" role="status"></div>
+          <div class="attendance-summary"><span id="attendanceCount">0 siswa</span><span>Pilih status setiap siswa sebelum menyimpan.</span></div>
+          <div class="table-wrap"><table class="attendance-table"><thead><tr><th>No.</th><th>NIS/NISN</th><th>Nama Siswa</th><th>Status Kehadiran</th></tr></thead><tbody id="attendanceTableBody"><tr><td colspan="4" class="empty">Pilih tanggal dan kelas, lalu tekan Muat Data.</td></tr></tbody></table></div>
+          <div class="attendance-footer"><span class="hint-text">Periksa kembali data sebelum menyimpan.</span><button id="saveAttendanceButton" class="primary-btn" type="button" disabled>Simpan Absensi</button></div>
+        </div>
       </section>
 
       <section id="usersPage" class="page-section hidden">
