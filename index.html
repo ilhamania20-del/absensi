@@ -121,6 +121,12 @@
             <div class="table-wrap"><table><thead><tr><th>No.</th><th>Akun</th><th>Peran</th><th>Waktu Login</th><th>Kedaluwarsa</th><th>Status Akun</th><th>Aksi</th></tr></thead><tbody id="activeSessionsBody"><tr><td colspan="7" class="empty">Memuat sesi aktif...</td></tr></tbody></table></div>
             <div class="table-foot" id="activeSessionsCount">0 sesi aktif</div>
           </div>
+          <div class="content-card" style="margin-top:20px">
+            <div class="card-heading"><div><h3>Audit Log Aktivitas Administrator</h3><p>Catatan tindakan penting yang dilakukan administrator.</p></div><button id="refreshAuditLog" class="outline-btn" type="button">Muat Ulang</button></div>
+            <div id="auditLogMessage" class="inline-message" role="status"></div>
+            <div class="table-wrap"><table><thead><tr><th>No.</th><th>Waktu</th><th>Administrator</th><th>Aktivitas</th><th>Akun Guru</th><th>Keterangan</th></tr></thead><tbody id="auditLogBody"><tr><td colspan="6" class="empty">Memuat audit log...</td></tr></tbody></table></div>
+            <div class="table-foot" id="auditLogCount">0 aktivitas</div>
+          </div>
           <div class="notice" style="margin-top:14px"><b>Keamanan:</b> Gunakan kata sandi minimal 12 karakter. Guru hanya dapat melihat data pada kelas yang ditentukan.</div>
           <div class="content-card" style="margin-top:20px">
             <div class="card-heading"><div><h3>Riwayat Aktivitas Login</h3><p>Pantau percobaan login akun guru dan administrator.</p></div><button id="refreshLoginActivity" class="outline-btn" type="button">Muat Ulang</button></div>
