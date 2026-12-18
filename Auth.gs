@@ -126,17 +126,19 @@ function createTeacher(token, input) {
   if (!fullName || fullName.length > 100) throw new Error('Nama lengkap wajib diisi.');
   if (rowsAsObjects_('USERS').some(u => String(u.username).toLowerCase() === username)) throw new Error('Username sudah digunakan.');
   const salt = Utilities.getUuid() + Utilities.getUuid();
+  const newUserId = Utilities.getUuid();
   appendObject_('USERS', {
-    user_id: Utilities.getUuid(), username: username, password_salt: salt,
+    user_id: newUserId, username: username, password_salt: salt,
     password_hash: passwordHash_(password, salt), nama_lengkap: fullName,
     role: 'GURU', kelas_akses: classes, status: 'AKTIF',
     created_at: new Date(), last_login: ''
   });
+  logAudit_(actor, 'CREATE_TEACHER', 'GURU', newUserId, username, 'Membuat akun guru; kelas akses: ' + classes);
   return { ok: true, message: 'Akun guru berhasil dibuat.' };
 }
 
 function setUserStatus(token, userId, status) {
-  requireRole_(token, ['ADMIN']);
+  const actor = requireRole_(token, ['ADMIN']);
   if (!['AKTIF', 'NONAKTIF'].includes(String(status))) throw new Error('Status tidak valid.');
   const sh = sheet_('USERS');
   const values = sh.getDataRange().getValues();
@@ -145,6 +147,7 @@ function setUserStatus(token, userId, status) {
       if (String(values[i][5]) === 'ADMIN') throw new Error('Status ADMIN tidak dapat diubah melalui fitur ini.');
       sh.getRange(i + 1, 8).setValue(status);
       if (status === 'NONAKTIF') revokeUserSessions_(String(userId));
+      logAudit_(actor, status === 'AKTIF' ? 'ACTIVATE_TEACHER' : 'DEACTIVATE_TEACHER', 'GURU', String(userId), String(values[i][1] || ''), 'Mengubah status akun menjadi ' + status);
       return { ok: true };
     }
   }
@@ -299,9 +302,28 @@ function logLogin_(username, success, reason) {
   appendObject_('LOGIN_LOG', { timestamp: new Date(), username: username, success: success, reason: reason });
 }
 
+/** Mencatat tindakan penting ADMIN ke AUDIT_LOG tanpa menyimpan data rahasia. */
+function logAudit_(actor, action, targetType, targetId, targetUsername, details) {
+  try {
+    appendObject_('AUDIT_LOG', {
+      timestamp: new Date(),
+      actor_user_id: String(actor && actor.id || ''),
+      actor_username: String(actor && actor.username || ''),
+      actor_name: String(actor && actor.name || ''),
+      action: String(action || ''),
+      target_type: String(targetType || ''),
+      target_id: String(targetId || ''),
+      target_username: String(targetUsername || ''),
+      details: String(details || '')
+    });
+  } catch (err) {
+    console.error('Gagal mencatat AUDIT_LOG: ' + err.message);
+  }
+}
+
 /** Memperbarui identitas dan kelas akses akun GURU. ADMIN tidak dapat diubah di sini. */
 function updateTeacher(token, userId, input) {
-  requireRole_(token, ['ADMIN']);
+  const actor = requireRole_(token, ['ADMIN']);
   const id = String(userId || '').trim();
   const data = input || {};
   const name = String(data.nama_lengkap || '').trim();
@@ -322,12 +344,13 @@ function updateTeacher(token, userId, input) {
   sh.getRange(row, 2).setValue(username);
   sh.getRange(row, 5).setValue(name);
   sh.getRange(row, 7).setValue(classes);
+  logAudit_(actor, 'UPDATE_TEACHER', 'GURU', id, username, 'Memperbarui nama, username, atau kelas akses akun guru.');
   return {ok:true, message:'Data akun guru berhasil diperbarui.'};
 }
 
 /** Mengatur password baru dan mencabut seluruh sesi lama milik guru tersebut. */
 function resetTeacherPassword(token, userId, newPassword) {
-  requireRole_(token, ['ADMIN']);
+  const actor = requireRole_(token, ['ADMIN']);
   const id = String(userId || '').trim();
   const password = String(newPassword || '');
   if (!id) throw new Error('Identitas akun tidak valid.');
@@ -343,6 +366,7 @@ function resetTeacherPassword(token, userId, newPassword) {
   sh.getRange(row, 3).setValue(salt);
   sh.getRange(row, 4).setValue(passwordHash_(password, salt));
   revokeUserSessions_(id);
+  logAudit_(actor, 'RESET_TEACHER_PASSWORD', 'GURU', id, String(values[row - 1][1] || ''), 'ADMIN mengatur ulang kata sandi; kata sandi tidak dicatat.');
   return {ok:true, message:'Password berhasil diatur ulang. Guru harus login kembali menggunakan password baru.'};
 }
 
@@ -377,7 +401,7 @@ function listActiveSessions(token) {
 
 /** Mengakhiri satu sesi berdasarkan ID internal. Hanya ADMIN. */
 function revokeLoginSession(token, sessionId) {
-  requireRole_(token, ['ADMIN']);
+  const actor = requireRole_(token, ['ADMIN']);
   const id = String(sessionId || '').trim();
   if (!id) throw new Error('Identitas sesi tidak valid.');
   const lock = LockService.getScriptLock();
@@ -391,6 +415,7 @@ function revokeLoginSession(token, sessionId) {
           return {ok:true, message:'Sesi tersebut sudah berakhir.'};
         }
         sh.getRange(i + 1, 6).setValue(true);
+        logAudit_(actor, 'REVOKE_LOGIN_SESSION', 'SESI', id, '', 'ADMIN mengakhiri satu sesi login.');
         return {ok:true, message:'Sesi berhasil diakhiri.'};
       }
     }
@@ -402,7 +427,7 @@ function revokeLoginSession(token, sessionId) {
 
 /** Mengakhiri seluruh sesi aktif milik satu akun GURU. */
 function revokeAllTeacherSessions(token, userId) {
-  requireRole_(token, ['ADMIN']);
+  const actor = requireRole_(token, ['ADMIN']);
   const id = String(userId || '').trim();
   const user = rowsAsObjects_('USERS').find(u => String(u.user_id) === id && String(u.role) === 'GURU');
   if (!user) throw new Error('Akun guru tidak ditemukan.');
@@ -422,6 +447,7 @@ function revokeAllTeacherSessions(token, userId) {
         count++;
       }
     }
+    if (count > 0) logAudit_(actor, 'REVOKE_ALL_TEACHER_SESSIONS', 'GURU', id, String(user.username || ''), 'ADMIN mengakhiri ' + count + ' sesi login.');
     return {ok:true, revoked:count, message:count + ' sesi berhasil diakhiri.'};
   } finally {
     lock.releaseLock();
@@ -431,7 +457,7 @@ function revokeAllTeacherSessions(token, userId) {
 
 /** Menghapus permanen akun GURU tanpa menghapus riwayat login atau data sekolah. */
 function deleteTeacher(token, userId) {
-  requireRole_(token, ['ADMIN']);
+  const actor = requireRole_(token, ['ADMIN']);
   const id = String(userId || '').trim();
   if (!id) throw new Error('Identitas akun tidak valid.');
   const lock = LockService.getScriptLock();
@@ -454,6 +480,7 @@ function deleteTeacher(token, userId) {
     if (row < 2) throw new Error('Akun guru tidak ditemukan atau sudah dihapus.');
     revokeUserSessions_(id);
     sh.deleteRow(row);
+    logAudit_(actor, 'DELETE_TEACHER', 'GURU', id, username, 'Menghapus akun guru secara permanen. Riwayat login dan data siswa/absensi dipertahankan.');
     return {
       ok: true,
       message: 'Akun guru ' + username + ' berhasil dihapus. Riwayat login dan seluruh data siswa/absensi tetap dipertahankan.'
