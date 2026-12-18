@@ -30,19 +30,26 @@ function attendanceRows_() {
   const sh = attendanceSheet_();
   const values = sh.getDataRange().getValues();
   if (values.length < 2) return [];
-  return values.slice(1).map((r, i) => ({
-    row: i + 2,
-    attendance_id: String(r[0] || ''),
-    tanggal: String(r[1] || ''),
-    kelas: String(r[2] || ''),
-    student_id: String(r[3] || ''),
-    nis_nisn: String(r[4] || ''),
-    nama: String(r[5] || ''),
-    status: String(r[6] || ''),
-    recorded_by: String(r[7] || ''),
-    created_at: r[8],
-    updated_at: r[9]
-  })).filter(x => x.attendance_id);
+  const timeZone = getDb_().getSpreadsheetTimeZone() || Session.getScriptTimeZone();
+  return values.slice(1).map((r, i) => {
+    const rawDate = r[1];
+    const tanggal = rawDate instanceof Date
+      ? Utilities.formatDate(rawDate, timeZone, 'yyyy-MM-dd')
+      : String(rawDate || '').trim();
+    return {
+      row: i + 2,
+      attendance_id: String(r[0] || '').trim(),
+      tanggal: tanggal,
+      kelas: String(r[2] || '').trim(),
+      student_id: String(r[3] || '').trim(),
+      nis_nisn: String(r[4] || '').trim(),
+      nama: String(r[5] || '').trim(),
+      status: String(r[6] || '').trim().toUpperCase(),
+      recorded_by: String(r[7] || '').trim(),
+      created_at: r[8],
+      updated_at: r[9]
+    };
+  }).filter(x => x.attendance_id);
 }
 
 function validateAttendanceDate_(value) {
