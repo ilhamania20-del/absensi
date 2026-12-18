@@ -393,6 +393,44 @@ function resetTeacherPassword(token, userId, newPassword) {
 }
 
 
+/** Menghapus sesi yang sudah dicabut atau kedaluwarsa. Sesi aktif yang masih berlaku dipertahankan. Hanya ADMIN. */
+function deleteInactiveSessions(token) {
+  const actor = requireRole_(token, ['ADMIN']);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const sh = sheet_('SESSIONS');
+    const values = sh.getDataRange().getValues();
+    if (values.length <= 1) return {ok:true, deleted:0, message:'Tidak ada riwayat sesi yang perlu dibersihkan.'};
+
+    const now = Date.now();
+    const rowsToDelete = [];
+    for (let i = 1; i < values.length; i++) {
+      const revoked = values[i][5] === true || String(values[i][5]).toLowerCase() === 'true';
+      const expiry = new Date(values[i][4]).getTime();
+      const expired = Number.isFinite(expiry) && expiry <= now;
+      if (revoked || expired) rowsToDelete.push(i + 1);
+    }
+
+    for (let i = rowsToDelete.length - 1; i >= 0; i--) {
+      sh.deleteRow(rowsToDelete[i]);
+    }
+
+    if (rowsToDelete.length) {
+      logAudit_(actor, 'DELETE_INACTIVE_SESSIONS', 'SESI', '', '', 'Menghapus ' + rowsToDelete.length + ' catatan sesi yang sudah dicabut atau kedaluwarsa.');
+    }
+    return {
+      ok:true,
+      deleted:rowsToDelete.length,
+      message: rowsToDelete.length
+        ? rowsToDelete.length + ' catatan sesi yang sudah berakhir berhasil dihapus. Sesi aktif tetap dipertahankan.'
+        : 'Tidak ada sesi berakhir atau dicabut yang perlu dihapus.'
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 /** Daftar sesi yang masih berlaku untuk pemantauan ADMIN. Token asli tidak pernah dikirim ke browser. */
 function listActiveSessions(token) {
   requireRole_(token, ['ADMIN']);
