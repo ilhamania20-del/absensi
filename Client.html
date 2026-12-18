@@ -1,0 +1,48 @@
+<script>
+let sessionToken = null;
+const form = document.getElementById('loginForm');
+const button = document.getElementById('loginButton');
+const message = document.getElementById('message');
+
+form.addEventListener('submit', function(event) {
+  event.preventDefault();
+  message.textContent = '';
+  message.className = 'message';
+  button.disabled = true;
+  button.textContent = 'Memeriksa...';
+  const username = document.getElementById('username').value.trim();
+  const password = document.getElementById('password').value;
+  google.script.run
+    .withSuccessHandler(function(result) {
+      button.disabled = false;
+      button.textContent = 'Masuk';
+      document.getElementById('password').value = '';
+      if (!result || !result.ok) {
+        message.textContent = result && result.message ? result.message : 'Login gagal.';
+        return;
+      }
+      sessionToken = result.token;
+      document.getElementById('loginCard').classList.add('hidden');
+      document.getElementById('dashboard').classList.remove('hidden');
+      document.getElementById('welcome').textContent = 'Halo, ' + result.user.name;
+      document.getElementById('roleLabel').textContent = 'Masuk sebagai ' + result.user.role;
+    })
+    .withFailureHandler(function(error) {
+      button.disabled = false;
+      button.textContent = 'Masuk';
+      message.textContent = error && error.message ? error.message : 'Terjadi kesalahan. Coba lagi.';
+    })
+    .login(username, password);
+});
+
+document.getElementById('logoutButton').addEventListener('click', function() {
+  const token = sessionToken;
+  sessionToken = null;
+  google.script.run.withSuccessHandler(function() {
+    document.getElementById('dashboard').classList.add('hidden');
+    document.getElementById('loginCard').classList.remove('hidden');
+    message.textContent = 'Anda sudah keluar.';
+    message.className = 'message success';
+  }).logout(token);
+});
+</script>
