@@ -116,7 +116,7 @@ async function loadStudents() {
 
 let parsedImportRows = [];
 function normalizeImportHeader(value) {
-  return String(value || '').toLowerCase().replace(/[\\s_./-]+/g,'').replace(/[^a-z0-9]/g,'');
+  return String(value || '').toLowerCase().replace(/[\s_./-]+/g,'').replace(/[^a-z0-9]/g,'');
 }
 function normalizeImportGender(value) {
   const v = String(value || '').trim().toUpperCase();
@@ -162,7 +162,7 @@ $('studentExcelFile').addEventListener('change', async event => {
   $('importPreviewWrap').classList.add('hidden');
   $('importPreviewBody').innerHTML = '';
   if (!file) return;
-  if (!/\\.xlsx?$/i.test(file.name)) {
+  if (!/\.xlsx?$/i.test(file.name)) {
     showMessage($('studentMessage'), 'Pilih file Excel dengan format .xlsx atau .xls.');
     return;
   }
