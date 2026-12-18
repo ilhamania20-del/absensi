@@ -487,6 +487,29 @@ async function loadActiveSessions() {
 }
 $('refreshActiveSessions').addEventListener('click', loadActiveSessions);
 
+$('deleteInactiveSessionsButton').addEventListener('click', async () => {
+  if (!currentUser || currentUser.role !== 'ADMIN') return;
+  const approved = confirm(
+    'HAPUS RIWAYAT SESI LOGIN YANG SUDAH BERAKHIR?\\n\\n' +
+    'Sesi yang sudah dicabut atau kedaluwarsa akan dihapus permanen. ' +
+    'Sesi login yang masih aktif dan berlaku TIDAK akan dihapus.\\n\\nLanjutkan?'
+  );
+  if (!approved) return;
+
+  const button = $('deleteInactiveSessionsButton');
+  button.disabled = true;
+  showMessage($('activeSessionsMessage'), 'Membersihkan riwayat sesi...');
+  try {
+    const result = await callServer('deleteInactiveSessions', sessionToken);
+    showMessage($('activeSessionsMessage'), result.message || 'Pembersihan sesi selesai.', true);
+    await loadActiveSessions();
+  } catch (err) {
+    showMessage($('activeSessionsMessage'), err.message);
+  } finally {
+    button.disabled = false;
+  }
+});
+
 let loginActivityCache = [];
 function getLoginActivityFilters() {
   return {
