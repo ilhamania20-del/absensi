@@ -120,6 +120,7 @@ function createTeacher(token, input) {
   const password = String(data.password || '');
   const fullName = String(data.nama_lengkap || '').trim();
   const classes = String(data.kelas_akses || '').trim();
+  if (!classes) throw new Error('Kelas yang boleh diakses wajib diisi. Pisahkan beberapa kelas dengan koma.');
   if (!/^[a-z0-9._-]{4,30}$/.test(username)) throw new Error('Username harus 4-30 karakter dan hanya berisi huruf kecil, angka, titik, _ atau -.');
   if (password.length < 12) throw new Error('Password minimal 12 karakter.');
   if (!fullName || fullName.length > 100) throw new Error('Nama lengkap wajib diisi.');
@@ -148,6 +149,23 @@ function setUserStatus(token, userId, status) {
     }
   }
   throw new Error('Pengguna tidak ditemukan.');
+}
+
+function listUsers(token) {
+  requireRole_(token, ['ADMIN']);
+  const users = rowsAsObjects_('USERS');
+  return {
+    ok: true,
+    users: users.map(u => ({
+      id: String(u.user_id),
+      username: String(u.username),
+      name: String(u.nama_lengkap),
+      role: String(u.role),
+      classes: String(u.kelas_akses || ''),
+      status: String(u.status),
+      lastLogin: u.last_login ? new Date(u.last_login).toISOString() : ''
+    }))
+  };
 }
 
 function requireAuth_(token) {
