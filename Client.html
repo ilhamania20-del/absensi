@@ -386,7 +386,7 @@ async function loadUsers() {
   try {
     const result = await callServer('listUsers', sessionToken);
     const users = result.users || [];
-    $('userTableBody').innerHTML = users.map((u,i) => '<tr><td>'+(i+1)+'</td><td><b>'+esc(u.name)+'</b></td><td>'+esc(u.username)+'</td><td>'+esc(u.role === 'ADMIN' ? 'Semua kelas' : u.classes)+'</td><td><span class="status-pill '+(u.status === 'AKTIF' ? '' : 'inactive')+'">'+esc(u.status)+'</span></td><td>'+(u.role === 'ADMIN' ? '—' : '<button class="action-btn" data-edit-teacher="'+esc(u.id)+'">Edit</button><button class="action-btn" data-reset-teacher="'+esc(u.id)+'">Reset Password</button><button class="action-btn '+(u.status === 'AKTIF' ? 'danger' : '')+'" data-user-id="'+esc(u.id)+'" data-user-status="'+(u.status === 'AKTIF' ? 'NONAKTIF' : 'AKTIF')+'">'+(u.status === 'AKTIF' ? 'Nonaktifkan' : 'Aktifkan')+'</button>')+'</td></tr>').join('') || '<tr><td colspan="6" class="empty">Belum ada akun.</td></tr>';
+    $('userTableBody').innerHTML = users.map((u,i) => '<tr><td>'+(i+1)+'</td><td><b>'+esc(u.name)+'</b></td><td>'+esc(u.username)+'</td><td>'+esc(u.role === 'ADMIN' ? 'Semua kelas' : u.classes)+'</td><td><span class="status-pill '+(u.status === 'AKTIF' ? '' : 'inactive')+'">'+esc(u.status)+'</span></td><td>'+(u.role === 'ADMIN' ? '—' : '<button class="action-btn" data-edit-teacher="'+esc(u.id)+'">Edit</button><button class="action-btn" data-reset-teacher="'+esc(u.id)+'">Reset Password</button><button class="action-btn '+(u.status === 'AKTIF' ? 'danger' : '')+'" data-user-id="'+esc(u.id)+'" data-user-status="'+(u.status === 'AKTIF' ? 'NONAKTIF' : 'AKTIF')+'">'+(u.status === 'AKTIF' ? 'Nonaktifkan' : 'Aktifkan')+'</button><button class="action-btn danger" data-delete-teacher="'+esc(u.id)+'">Hapus Akun</button>')+'</td></tr>').join('') || '<tr><td colspan="6" class="empty">Belum ada akun.</td></tr>';
     $('userCount').textContent = users.length + ' akun terdaftar';
     document.querySelectorAll('[data-edit-teacher]').forEach(btn => btn.addEventListener('click', () => {
       const user = users.find(x => x.id === btn.dataset.editTeacher);
@@ -415,6 +415,28 @@ async function loadUsers() {
         showMessage($('userMessage'), 'Status akun berhasil diperbarui.', true);
         await loadUsers();
       } catch (err) { showMessage($('userMessage'), err.message); }
+    }));
+    document.querySelectorAll('[data-delete-teacher]').forEach(btn => btn.addEventListener('click', async () => {
+      const user = users.find(x => x.id === btn.dataset.deleteTeacher);
+      if (!user || user.role !== 'GURU') return;
+      const approved = confirm(
+        'HAPUS PERMANEN AKUN GURU?\\n\\n' +
+        'Nama: ' + user.name + '\\nUsername: ' + user.username + '\\n\\n' +
+        'Akun ini akan dihapus dan seluruh sesi loginnya dicabut. ' +
+        'Riwayat login, data siswa, dan data absensi TIDAK akan dihapus. ' +
+        'Tindakan ini tidak dapat dibatalkan.\\n\\nLanjutkan?'
+      );
+      if (!approved) return;
+      btn.disabled = true;
+      try {
+        const result = await callServer('deleteTeacher', sessionToken, user.id);
+        showMessage($('userMessage'), result.message, true);
+        await loadUsers();
+        await loadActiveSessions();
+      } catch (err) {
+        showMessage($('userMessage'), err.message);
+        btn.disabled = false;
+      }
     }));
   } catch (err) {
     $('userTableBody').innerHTML = '<tr><td colspan="6" class="empty">'+esc(err.message)+'</td></tr>';
