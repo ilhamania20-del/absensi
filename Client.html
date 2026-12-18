@@ -15,7 +15,7 @@ function activatePage(pageId) {
   if (pageId === 'studentsPage') loadStudents();
   if (pageId === 'attendancePage') prepareAttendance();
   if (pageId === 'reportsPage') prepareReports();
-  if (pageId === 'usersPage') loadUsers();
+  if (pageId === 'usersPage') { loadUsers(); loadLoginActivity(); }
 }
 function enterApp(user) {
   currentUser = user;
@@ -420,6 +420,43 @@ async function loadUsers() {
     $('userTableBody').innerHTML = '<tr><td colspan="6" class="empty">'+esc(err.message)+'</td></tr>';
   }
 }
+
+
+async function loadLoginActivity() {
+  if (!sessionToken || !currentUser || currentUser.role !== 'ADMIN') return;
+  const body = $('loginActivityBody');
+  if (!body) return;
+  body.innerHTML = '<tr><td colspan="4" class="empty">Memuat riwayat login...</td></tr>';
+  showMessage($('loginActivityMessage'), 'Memuat aktivitas login...');
+  try {
+    const result = await callServer('listLoginActivity', sessionToken, {
+      username: $('loginActivitySearch').value.trim(),
+      status: $('loginActivityStatus').value
+    });
+    const logs = result.logs || [];
+    body.innerHTML = logs.length ? logs.map((item, i) => {
+      const dateText = new Date(item.timestamp).toLocaleString('id-ID', {
+        day:'2-digit', month:'short', year:'numeric',
+        hour:'2-digit', minute:'2-digit', second:'2-digit'
+      });
+      const statusText = item.success ? 'BERHASIL' : 'GAGAL';
+      const reasonText = item.success ? 'Login berhasil' :
+        (item.reason === 'invalid_credentials' ? 'Password salah' :
+        (item.reason === 'invalid_credentials_or_inactive' ? 'Akun tidak ditemukan atau tidak aktif' : item.reason));
+      return '<tr><td>'+(i+1)+'</td><td>'+esc(dateText)+'</td><td>'+esc(item.username)+'</td><td><span class="status-pill '+(item.success ? '' : 'inactive')+'">'+statusText+'</span></td><td>'+esc(reasonText)+'</td></tr>';
+    }).join('') : '<tr><td colspan="5" class="empty">Tidak ada aktivitas login yang cocok.</td></tr>';
+    $('loginActivityCount').textContent = logs.length + ' aktivitas ditampilkan (maksimal 200 terbaru).';
+    showMessage($('loginActivityMessage'), 'Riwayat login berhasil dimuat.', true);
+  } catch (err) {
+    body.innerHTML = '<tr><td colspan="5" class="empty">'+esc(err.message)+'</td></tr>';
+    showMessage($('loginActivityMessage'), err.message);
+  }
+}
+$('refreshLoginActivity').addEventListener('click', loadLoginActivity);
+$('loginActivityStatus').addEventListener('change', loadLoginActivity);
+$('loginActivitySearch').addEventListener('keydown', event => {
+  if (event.key === 'Enter') loadLoginActivity();
+});
 
 
 
