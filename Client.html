@@ -15,7 +15,7 @@ function activatePage(pageId) {
   if (pageId === 'studentsPage') loadStudents();
   if (pageId === 'attendancePage') prepareAttendance();
   if (pageId === 'reportsPage') prepareReports();
-  if (pageId === 'usersPage') { loadUsers(); loadLoginActivity(); loadActiveSessions(); }
+  if (pageId === 'usersPage') { loadUsers(); loadLoginActivity(); loadActiveSessions(); loadAuditActivity(); }
 }
 function enterApp(user) {
   currentUser = user;
@@ -505,6 +505,29 @@ function loginActivityDate(item) {
     hour:'2-digit', minute:'2-digit', second:'2-digit'
   });
 }
+async function loadAuditActivity() {
+  if (!sessionToken || !currentUser || currentUser.role !== 'ADMIN') return;
+  const body = $('auditLogBody');
+  if (!body) return;
+  body.innerHTML = '<tr><td colspan="6" class="empty">Memuat audit log...</td></tr>';
+  showMessage($('auditLogMessage'), 'Memuat aktivitas administrator...');
+  try {
+    const result = await callServer('listAuditActivity', sessionToken);
+    const logs = result.logs || [];
+    body.innerHTML = logs.length ? logs.map((item,i) => {
+      const date = item.timestamp ? new Date(item.timestamp).toLocaleString('id-ID') : '-';
+      const target = item.targetUsername || (item.targetType ? item.targetType : '-');
+      return '<tr><td>'+(i+1)+'</td><td>'+esc(date)+'</td><td><b>'+esc(item.actorName || item.actorUsername)+'</b><br><small>'+esc(item.actorUsername)+'</small></td><td>'+esc(item.action)+'</td><td>'+esc(target)+'</td><td>'+esc(item.details)+'</td></tr>';
+    }).join('') : '<tr><td colspan="6" class="empty">Belum ada aktivitas administrator yang tercatat.</td></tr>';
+    $('auditLogCount').textContent = logs.length + ' aktivitas ditampilkan (maksimal 200 terbaru).';
+    showMessage($('auditLogMessage'), 'Audit log berhasil dimuat.', true);
+  } catch (err) {
+    body.innerHTML = '<tr><td colspan="6" class="empty">'+esc(err.message)+'</td></tr>';
+    showMessage($('auditLogMessage'), err.message);
+  }
+}
+$('refreshAuditLog').addEventListener('click', loadAuditActivity);
+
 async function loadLoginActivity() {
   if (!sessionToken || !currentUser || currentUser.role !== 'ADMIN') return;
   const body = $('loginActivityBody');
