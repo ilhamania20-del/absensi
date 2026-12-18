@@ -3,6 +3,7 @@
 <head>
   <base target="_top">
   <meta charset="UTF-8">
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <?!= include('Styles'); ?>
 </head>
 <body>
@@ -119,7 +120,14 @@
 
       <section id="studentsPage" class="page-section hidden">
         <div class="content-card">
-          <div class="card-heading"><div><h3>Data Siswa</h3><p>Tambah, cari, dan kelola data peserta didik.</p></div><button id="addStudentButton" class="primary-btn">＋ Tambah Siswa</button></div>
+          <div class="card-heading"><div><h3>Data Siswa</h3><p>Tambah, cari, dan kelola data peserta didik.</p></div><div class="student-heading-actions"><button id="importStudentsButton" class="outline-btn admin-only" type="button">Impor dari Excel</button><button id="addStudentButton" class="primary-btn">＋ Tambah Siswa</button></div></div>
+          <div id="importPanel" class="import-panel hidden admin-only">
+            <div class="import-panel-heading"><div><b>Impor Data Siswa dari Excel</b><p>Gunakan file .xlsx atau .xls dengan kolom NIS/NISN, Nama, Kelas, dan Jenis Kelamin.</p></div><button id="downloadStudentTemplate" class="outline-btn" type="button">Unduh Template Excel</button></div>
+            <label for="studentExcelFile">Pilih file Excel</label><input id="studentExcelFile" type="file" accept=".xlsx,.xls">
+            <p id="importFileMessage" class="hint-text">Data akan diperiksa dan ditampilkan terlebih dahulu sebelum disimpan.</p>
+            <div id="importPreviewWrap" class="table-wrap hidden"><table class="import-preview-table"><thead><tr><th>Baris</th><th>NIS/NISN</th><th>Nama</th><th>Kelas</th><th>Jenis Kelamin</th><th>Validasi</th></tr></thead><tbody id="importPreviewBody"></tbody></table></div>
+            <div class="import-actions"><span id="importSummary" class="hint-text"></span><div><button id="cancelStudentImport" class="outline-btn" type="button">Tutup</button><button id="runStudentImport" class="primary-btn" type="button" disabled>Impor Data</button></div></div>
+          </div>
           <div class="toolbar"><input id="studentSearch" placeholder="Cari nama atau NIS/NISN..." type="search"><select id="classFilter"><option value="">Semua kelas</option></select><button id="refreshStudents" class="outline-btn">Muat ulang</button></div>
           <div id="studentMessage" class="inline-message"></div>
           <div class="table-wrap"><table><thead><tr><th>No.</th><th>NIS/NISN</th><th>Nama siswa</th><th>Kelas</th><th>L/P</th><th>Status</th><th>Aksi</th></tr></thead><tbody id="studentTableBody"><tr><td colspan="7" class="empty">Memuat data siswa...</td></tr></tbody></table></div>
