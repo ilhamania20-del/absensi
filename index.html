@@ -41,13 +41,24 @@
 
       <section id="dashboardPage" class="page-section">
         <div class="welcome-panel"><div><span class="welcome-kicker">SELAMAT DATANG</span><h1 id="welcomeName">Administrator</h1><p>Kelola data siswa dan persiapkan pencatatan kehadiran sekolah.</p></div><div class="welcome-icon">▦</div></div>
-        <div class="stats-grid">
-          <article class="stat-card"><span class="stat-label">Jumlah Siswa Aktif</span><strong id="totalStudents">0</strong><small>Terdaftar dalam database</small></article>
-          <article class="stat-card"><span class="stat-label">Hadir Hari Ini</span><strong>—</strong><small>Modul absensi tahap berikutnya</small></article>
-          <article class="stat-card"><span class="stat-label">Sakit / Izin</span><strong>—</strong><small>Modul absensi tahap berikutnya</small></article>
-          <article class="stat-card"><span class="stat-label">Alpa</span><strong>—</strong><small>Modul absensi tahap berikutnya</small></article>
+        <div class="dashboard-filter">
+          <div><label for="dashboardDate">Tanggal rekap</label><input id="dashboardDate" type="date"></div>
+          <button id="refreshDashboardButton" class="outline-btn" type="button">Perbarui Dashboard</button>
+          <span id="dashboardMessage" class="inline-message" role="status"></span>
         </div>
-        <div class="content-card"><div class="card-heading"><div><h3>Langkah awal</h3><p>Pastikan data siswa sudah dimasukkan sebelum melakukan absensi.</p></div><button class="primary-btn" data-go="studentsPage">Kelola Data Siswa</button></div><div class="notice"><b>Informasi:</b> Rekap kehadiran akan ditampilkan setelah modul absensi selesai dibangun dan digunakan.</div></div>
+        <div class="stats-grid dashboard-stats">
+          <article class="stat-card"><span class="stat-label">Jumlah Siswa Aktif</span><strong id="totalStudents">0</strong><small>Sesuai hak akses akun</small></article>
+          <article class="stat-card"><span class="stat-label">Hadir</span><strong id="dashHadir">0</strong><small>Siswa berstatus hadir</small></article>
+          <article class="stat-card"><span class="stat-label">Sakit</span><strong id="dashSakit">0</strong><small>Siswa berstatus sakit</small></article>
+          <article class="stat-card"><span class="stat-label">Izin</span><strong id="dashIzin">0</strong><small>Siswa berstatus izin</small></article>
+          <article class="stat-card"><span class="stat-label">Alpa</span><strong id="dashAlpa">0</strong><small>Siswa berstatus alpa</small></article>
+          <article class="stat-card"><span class="stat-label">Persentase Hadir</span><strong id="dashPercent">0%</strong><small>Dari jumlah siswa aktif</small></article>
+        </div>
+        <div class="content-card">
+          <div class="card-heading"><div><h3>Rekap Kehadiran per Kelas</h3><p>Ringkasan status kehadiran sesuai tanggal yang dipilih.</p></div></div>
+          <div class="table-wrap"><table class="dashboard-class-table"><thead><tr><th>No.</th><th>Kelas</th><th>Jumlah Siswa</th><th>Hadir</th><th>Sakit</th><th>Izin</th><th>Alpa</th><th>Persentase Hadir</th><th>Keterangan</th></tr></thead><tbody id="dashboardClassBody"><tr><td colspan="9" class="empty">Memuat rekap kelas...</td></tr></tbody></table></div>
+          <div class="table-foot" id="dashboardFootnote">Persentase dihitung dari jumlah siswa aktif pada kelas tersebut.</div>
+        </div>
       </section>
 
       <section id="attendancePage" class="page-section hidden">
