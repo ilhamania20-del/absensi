@@ -1,48 +1,131 @@
 <script>
 let sessionToken = null;
-const form = document.getElementById('loginForm');
-const button = document.getElementById('loginButton');
-const message = document.getElementById('message');
-
-form.addEventListener('submit', function(event) {
+let currentUser = null;
+let studentsCache = [];
+const $ = id => document.getElementById(id);
+const callServer = (method, ...args) => new Promise((resolve, reject) => {
+  google.script.run.withSuccessHandler(resolve).withFailureHandler(err => reject(new Error(err && err.message ? err.message : 'Terjadi kesalahan server.')))[method](...args);
+});
+const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function showMessage(el, text, good) { el.textContent = text || ''; el.style.color = good ? '#16804a' : '#b42318'; }
+function activatePage(pageId) {
+  document.querySelectorAll('.page-section').forEach(x => x.classList.toggle('hidden', x.id !== pageId));
+  document.querySelectorAll('.nav-item').forEach(x => x.classList.toggle('active', x.dataset.page === pageId));
+  $('pageTitle').textContent = pageId === 'studentsPage' ? 'Data Siswa' : 'Dashboard';
+  if (pageId === 'studentsPage') loadStudents();
+}
+function enterApp(user) {
+  currentUser = user;
+  $('loginCard').classList.add('hidden');
+  $('appShell').classList.remove('hidden');
+  $('welcomeName').textContent = user.name || user.username;
+  $('sideUserName').textContent = user.name || user.username;
+  $('sideUserRole').textContent = user.role;
+  $('userInitial').textContent = (user.name || user.username || 'A').charAt(0).toUpperCase();
+  $('todayLabel').textContent = new Date().toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  if (user.role !== 'ADMIN') $('addStudentButton').classList.add('hidden');
+  activatePage('dashboardPage');
+  refreshDashboard();
+}
+$('loginForm').addEventListener('submit', async event => {
   event.preventDefault();
-  message.textContent = '';
-  message.className = 'message';
-  button.disabled = true;
-  button.textContent = 'Memeriksa...';
-  const username = document.getElementById('username').value.trim();
-  const password = document.getElementById('password').value;
-  google.script.run
-    .withSuccessHandler(function(result) {
-      button.disabled = false;
-      button.textContent = 'Masuk';
-      document.getElementById('password').value = '';
-      if (!result || !result.ok) {
-        message.textContent = result && result.message ? result.message : 'Login gagal.';
-        return;
-      }
-      sessionToken = result.token;
-      document.getElementById('loginCard').classList.add('hidden');
-      document.getElementById('dashboard').classList.remove('hidden');
-      document.getElementById('welcome').textContent = 'Halo, ' + result.user.name;
-      document.getElementById('roleLabel').textContent = 'Masuk sebagai ' + result.user.role;
-    })
-    .withFailureHandler(function(error) {
-      button.disabled = false;
-      button.textContent = 'Masuk';
-      message.textContent = error && error.message ? error.message : 'Terjadi kesalahan. Coba lagi.';
-    })
-    .login(username, password);
+  showMessage($('loginMessage'), '');
+  $('loginButton').disabled = true;
+  $('loginButton').textContent = 'Memeriksa...';
+  try {
+    const result = await callServer('login', $('username').value.trim(), $('password').value);
+    $('password').value = '';
+    if (!result || !result.ok) throw new Error(result && result.message ? result.message : 'Login gagal.');
+    sessionToken = result.token;
+    enterApp(result.user);
+  } catch (err) {
+    showMessage($('loginMessage'), err.message);
+  } finally {
+    $('loginButton').disabled = false;
+    $('loginButton').textContent = 'Masuk';
+  }
 });
-
-document.getElementById('logoutButton').addEventListener('click', function() {
+$('logoutButton').addEventListener('click', async () => {
   const token = sessionToken;
-  sessionToken = null;
-  google.script.run.withSuccessHandler(function() {
-    document.getElementById('dashboard').classList.add('hidden');
-    document.getElementById('loginCard').classList.remove('hidden');
-    message.textContent = 'Anda sudah keluar.';
-    message.className = 'message success';
-  }).logout(token);
+  sessionToken = null; currentUser = null;
+  try { if (token) await callServer('logout', token); } catch (_) {}
+  $('appShell').classList.add('hidden'); $('loginCard').classList.remove('hidden');
+  showMessage($('loginMessage'), 'Anda sudah keluar.', true);
 });
+document.querySelectorAll('.nav-item').forEach(btn => btn.addEventListener('click', () => activatePage(btn.dataset.page)));
+document.querySelectorAll('[data-go]').forEach(btn => btn.addEventListener('click', () => activatePage(btn.dataset.go)));
+$('addStudentButton').addEventListener('click', () => openStudentModal());
+$('refreshStudents').addEventListener('click', loadStudents);
+$('studentSearch').addEventListener('input', renderStudents);
+$('classFilter').addEventListener('change', renderStudents);
+$('studentForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  $('saveStudentButton').disabled = true;
+  showMessage($('formMessage'), '');
+  const data = {
+    student_id: $('studentId').value,
+    nis_nisn: $('studentNis').value.trim(),
+    nama: $('studentName').value.trim(),
+    kelas: $('studentClass').value.trim(),
+    jenis_kelamin: $('studentGender').value
+  };
+  try {
+    const result = await callServer('saveStudent', sessionToken, data);
+    showMessage($('studentMessage'), result.message, true);
+    closeStudentModal();
+    await loadStudents();
+    await refreshDashboard();
+  } catch (err) { showMessage($('formMessage'), err.message); }
+  finally { $('saveStudentButton').disabled = false; }
+});
+function openStudentModal(student) {
+  $('studentForm').reset();
+  $('studentId').value = student ? student.student_id : '';
+  $('studentNis').value = student ? student.nis_nisn : '';
+  $('studentName').value = student ? student.nama : '';
+  $('studentClass').value = student ? student.kelas : '';
+  $('studentGender').value = student ? student.jenis_kelamin : '';
+  $('modalTitle').textContent = student ? 'Edit Data Siswa' : 'Tambah Siswa';
+  $('studentModal').classList.remove('hidden');
+}
+function closeStudentModal() { $('studentModal').classList.add('hidden'); }
+document.querySelectorAll('[data-close-modal]').forEach(el => el.addEventListener('click', closeStudentModal));
+async function loadStudents() {
+  if (!sessionToken) return;
+  $('studentTableBody').innerHTML = '<tr><td colspan="7" class="empty">Memuat data siswa...</td></tr>';
+  try {
+    const result = await callServer('listStudents', sessionToken, {});
+    studentsCache = result.students || [];
+    const classResult = await callServer('listStudentClasses', sessionToken);
+    const previous = $('classFilter').value;
+    $('classFilter').innerHTML = '<option value="">Semua kelas</option>' + (classResult.classes || []).map(c => '<option value="'+esc(c)+'">'+esc(c)+'</option>').join('');
+    $('classFilter').value = previous;
+    renderStudents();
+  } catch (err) {
+    $('studentTableBody').innerHTML = '<tr><td colspan="7" class="empty">'+esc(err.message)+'</td></tr>';
+  }
+}
+function renderStudents() {
+  const q = $('studentSearch').value.trim().toLowerCase();
+  const kelas = $('classFilter').value;
+  const rows = studentsCache.filter(s => (!kelas || s.kelas === kelas) && (!q || s.nama.toLowerCase().includes(q) || s.nis_nisn.toLowerCase().includes(q)));
+  $('studentTableBody').innerHTML = rows.length ? rows.map((s,i) => '<tr><td>'+(i+1)+'</td><td>'+esc(s.nis_nisn)+'</td><td><b>'+esc(s.nama)+'</b></td><td>'+esc(s.kelas)+'</td><td>'+esc(s.jenis_kelamin)+'</td><td><span class="status-pill">AKTIF</span></td><td>'+(currentUser && currentUser.role === 'ADMIN' ? '<button class="action-btn" data-edit="'+esc(s.student_id)+'">Edit</button><button class="action-btn danger" data-disable="'+esc(s.student_id)+'">Nonaktifkan</button>' : '—')+'</td></tr>').join('') : '<tr><td colspan="7" class="empty">Belum ada data siswa yang cocok.</td></tr>';
+  $('studentCount').textContent = rows.length + ' siswa ditampilkan';
+  $('totalStudents').textContent = studentsCache.length;
+  document.querySelectorAll('[data-edit]').forEach(btn => btn.addEventListener('click', () => {
+    const s = studentsCache.find(x => x.student_id === btn.dataset.edit); if (s) openStudentModal(s);
+  }));
+  document.querySelectorAll('[data-disable]').forEach(btn => btn.addEventListener('click', async () => {
+    const s = studentsCache.find(x => x.student_id === btn.dataset.disable);
+    if (!s || !confirm('Nonaktifkan data siswa '+s.nama+'? Data tidak akan dihapus.')) return;
+    try { const r = await callServer('setStudentStatus', sessionToken, s.student_id, 'NONAKTIF'); showMessage($('studentMessage'), r.message, true); await loadStudents(); await refreshDashboard(); }
+    catch (err) { showMessage($('studentMessage'), err.message); }
+  }));
+}
+async function refreshDashboard() {
+  try {
+    const result = await callServer('listStudents', sessionToken, {});
+    $('totalStudents').textContent = (result.students || []).length;
+  } catch (err) { console.error(err); }
+}
 </script>
