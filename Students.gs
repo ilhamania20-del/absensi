@@ -124,6 +124,42 @@ function setStudentStatus(token, studentId, status) {
   return { ok: true, message: 'Status siswa berhasil diperbarui.' };
 }
 
+
+/**
+ * Menghapus satu siswa beserta seluruh riwayat absensinya.
+ * Hanya ADMIN yang boleh menjalankan operasi permanen ini.
+ */
+function deleteStudent(token, studentId) {
+  requireRole_(token, ['ADMIN']);
+  const id = String(studentId || '').trim();
+  if (!id) throw new Error('Identitas siswa tidak valid.');
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const student = studentRows_().find(s => s.student_id === id);
+    if (!student) throw new Error('Data siswa tidak ditemukan atau sudah dihapus.');
+
+    const attendanceSheet = attendanceSheet_();
+    const attendanceMatches = attendanceRows_()
+      .filter(a => a.student_id === id)
+      .map(a => a.row)
+      .sort((a, b) => b - a);
+
+    attendanceMatches.forEach(rowNumber => attendanceSheet.deleteRow(rowNumber));
+    studentSheet_().deleteRow(student.row);
+
+    return {
+      ok: true,
+      deletedAttendance: attendanceMatches.length,
+      message: 'Data siswa ' + student.nama + ' berhasil dihapus beserta ' +
+        attendanceMatches.length + ' catatan absensinya.'
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function listStudentClasses(token) {
   const auth = requireRole_(token, ['ADMIN', 'GURU']);
   const allowed = teacherAllowedClasses_(auth);
