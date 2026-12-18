@@ -286,6 +286,43 @@ $('reportDate').addEventListener('change', loadAttendanceReport);
 $('reportClass').addEventListener('change', loadAttendanceReport);
 $('reportSearch').addEventListener('keydown', event => { if (event.key === 'Enter') loadAttendanceReport(); });
 
+function reportCell(value) {
+  const text = String(value == null ? '' : value);
+  return '"' + text.replace(/"/g, '""') + '"';
+}
+function exportAttendanceReportCsv() {
+  const table = $('reportTableBody');
+  const rows = Array.from(table.querySelectorAll('tr'));
+  if (!rows.length || rows[0].querySelector('.empty')) {
+    showMessage($('reportMessage'), 'Tidak ada data laporan untuk diekspor.');
+    return;
+  }
+  const headers = ['No.','Kelas','NIS/NISN','Nama Siswa','Hadir','Sakit','Izin','Alpa','Total','Persentase Hadir'];
+  const data = rows.map(row => Array.from(row.querySelectorAll('td')).map(cell => cell.textContent.trim()));
+  const csv = '\\uFEFF' + [headers, ...data].map(row => row.map(reportCell).join(';')).join('\\r\\n');
+  const range = getReportDateRange();
+  const className = $('reportClass').value ? '_' + $('reportClass').value.replace(/[^a-z0-9_-]/gi,'_') : '';
+  const filename = 'Rekap_Absensi_' + range.startDate + '_' + range.endDate + className + '.csv';
+  const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url; link.download = filename;
+  document.body.appendChild(link); link.click(); link.remove();
+  URL.revokeObjectURL(url);
+  showMessage($('reportMessage'), 'File CSV berhasil disiapkan. Buka menggunakan Microsoft Excel.', true);
+}
+function printAttendanceReport() {
+  const table = $('reportTableBody');
+  const firstRow = table.querySelector('tr');
+  if (!firstRow || firstRow.querySelector('.empty')) {
+    showMessage($('reportMessage'), 'Muat laporan yang memiliki data sebelum mencetak.');
+    return;
+  }
+  window.print();
+}
+$('exportReportCsvButton').addEventListener('click', exportAttendanceReportCsv);
+$('printReportButton').addEventListener('click', printAttendanceReport);
+
 
 let attendanceCache = [];
 function localDateValue() {
