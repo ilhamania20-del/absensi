@@ -260,11 +260,32 @@ function renderStudents() {
   const q = $('studentSearch').value.trim().toLowerCase();
   const kelas = $('classFilter').value;
   const rows = studentsCache.filter(s => (!kelas || s.kelas === kelas) && (!q || s.nama.toLowerCase().includes(q) || s.nis_nisn.toLowerCase().includes(q)));
-  $('studentTableBody').innerHTML = rows.length ? rows.map((s,i) => '<tr><td>'+(i+1)+'</td><td>'+esc(s.nis_nisn)+'</td><td><b>'+esc(s.nama)+'</b></td><td>'+esc(s.kelas)+'</td><td>'+esc(s.jenis_kelamin)+'</td><td><span class="status-pill">AKTIF</span></td><td>'+(currentUser && currentUser.role === 'ADMIN' ? '<button class="action-btn" data-edit="'+esc(s.student_id)+'">Edit</button><button class="action-btn danger" data-disable="'+esc(s.student_id)+'">Nonaktifkan</button>' : '—')+'</td></tr>').join('') : '<tr><td colspan="7" class="empty">Belum ada data siswa yang cocok.</td></tr>';
+  $('studentTableBody').innerHTML = rows.length ? rows.map((s,i) => '<tr><td>'+(i+1)+'</td><td>'+esc(s.nis_nisn)+'</td><td><b>'+esc(s.nama)+'</b></td><td>'+esc(s.kelas)+'</td><td>'+esc(s.jenis_kelamin)+'</td><td><span class="status-pill">AKTIF</span></td><td>'+(currentUser && currentUser.role === 'ADMIN' ? '<button class="action-btn" data-edit="'+esc(s.student_id)+'">Edit</button><button class="action-btn danger" data-delete-student="'+esc(s.student_id)+'">Hapus</button>' : '—')+'</td></tr>').join('') : '<tr><td colspan="7" class="empty">Belum ada data siswa yang cocok.</td></tr>';
   $('studentCount').textContent = rows.length + ' siswa ditampilkan';
   $('totalStudents').textContent = studentsCache.length;
   document.querySelectorAll('[data-edit]').forEach(btn => btn.addEventListener('click', () => {
     const s = studentsCache.find(x => x.student_id === btn.dataset.edit); if (s) openStudentModal(s);
+  }));
+  document.querySelectorAll('[data-delete-student]').forEach(btn => btn.addEventListener('click', async () => {
+    if (!currentUser || currentUser.role !== 'ADMIN') return;
+    const s = studentsCache.find(x => x.student_id === btn.dataset.deleteStudent);
+    if (!s) return;
+    const approved = confirm(
+      'HAPUS PERMANEN: Data siswa '+s.nama+' ('+s.nis_nisn+') kelas '+s.kelas+
+      ' beserta seluruh riwayat absensinya akan dihapus. Tindakan ini tidak dapat dibatalkan. Lanjutkan?'
+    );
+    if (!approved) return;
+    btn.disabled = true;
+    try {
+      const result = await callServer('deleteStudent', sessionToken, s.student_id);
+      showMessage($('studentMessage'), result.message, true);
+      await loadStudents();
+      await refreshDashboard();
+      if (!$('reportsPage').classList.contains('hidden')) await loadAttendanceReport();
+    } catch (err) {
+      showMessage($('studentMessage'), err.message);
+      btn.disabled = false;
+    }
   }));
   document.querySelectorAll('[data-disable]').forEach(btn => btn.addEventListener('click', async () => {
     const s = studentsCache.find(x => x.student_id === btn.dataset.disable);
