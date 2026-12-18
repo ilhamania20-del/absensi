@@ -403,4 +403,35 @@ $('saveAttendanceButton').addEventListener('click', async () => {
   }
 });
 
+
+$('resetAttendanceButton').addEventListener('click', async () => {
+  if (!currentUser || currentUser.role !== 'ADMIN') return;
+  const tanggal = $('attendanceDate').value;
+  const kelas = $('attendanceClass').value;
+  if (!tanggal || !kelas) {
+    showMessage($('attendanceMessage'), 'Pilih tanggal dan kelas terlebih dahulu.');
+    return;
+  }
+  const approved = confirm(
+    'PERHATIAN: Semua catatan absensi kelas ' + kelas + ' pada tanggal ' + tanggal +
+    ' akan dihapus permanen. Data siswa dan absensi kelas/tanggal lain tidak akan dihapus. Lanjutkan?'
+  );
+  if (!approved) return;
+
+  const button = $('resetAttendanceButton');
+  button.disabled = true;
+  showMessage($('attendanceMessage'), 'Menghapus catatan absensi...');
+  try {
+    const result = await callServer('resetAttendance', sessionToken, tanggal, kelas);
+    showMessage($('attendanceMessage'), result.message || 'Reset absensi selesai.', true);
+    await loadAttendance();
+    await refreshDashboard();
+    if (!$('reportsPage').classList.contains('hidden')) await loadAttendanceReport();
+  } catch (err) {
+    showMessage($('attendanceMessage'), err.message);
+  } finally {
+    button.disabled = false;
+  }
+});
+
 </script>
