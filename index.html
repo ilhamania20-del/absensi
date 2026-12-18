@@ -121,6 +121,11 @@
               <input id="loginActivitySearch" type="search" placeholder="Cari username..." aria-label="Cari username aktivitas login">
               <select id="loginActivityStatus" aria-label="Filter status login"><option value="ALL">Semua status</option><option value="SUCCESS">Login berhasil</option><option value="FAILED">Login gagal</option></select>
             </div>
+            <div class="report-actions" style="margin:12px 0">
+              <button id="exportLoginActivityCsvButton" class="outline-btn" type="button">Ekspor Excel (CSV)</button>
+              <button id="exportLoginActivityPdfButton" class="outline-btn" type="button">Ekspor PDF</button>
+              <button id="deleteLoginActivityButton" class="outline-btn" type="button">Hapus Riwayat Terfilter</button>
+            </div>
             <div id="loginActivityMessage" class="inline-message" role="status"></div>
             <div class="table-wrap"><table><thead><tr><th>No.</th><th>Waktu</th><th>Username</th><th>Status</th><th>Keterangan</th></tr></thead><tbody id="loginActivityBody"><tr><td colspan="5" class="empty">Memuat riwayat login...</td></tr></tbody></table></div>
             <div class="table-foot" id="loginActivityCount">0 aktivitas</div>
