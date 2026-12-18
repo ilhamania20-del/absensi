@@ -199,6 +199,28 @@ function listLoginActivity(token, filters) {
 }
 
 
+/** Riwayat tindakan ADMIN; hanya menampilkan 200 catatan terbaru. */
+function listAuditActivity(token) {
+  requireRole_(token, ['ADMIN']);
+  const logs = rowsAsObjects_('AUDIT_LOG');
+  const items = logs.map(row => {
+    const stamp = row.timestamp instanceof Date ? row.timestamp : new Date(row.timestamp);
+    return {
+      timestamp: isNaN(stamp.getTime()) ? '' : stamp.toISOString(),
+      actorUsername: String(row.actor_username || ''),
+      actorName: String(row.actor_name || ''),
+      action: String(row.action || ''),
+      targetType: String(row.target_type || ''),
+      targetId: String(row.target_id || ''),
+      targetUsername: String(row.target_username || ''),
+      details: String(row.details || '')
+    };
+  }).filter(item => item.timestamp)
+    .sort((a,b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+    .slice(0, 200);
+  return {ok:true, logs:items};
+}
+
 /** Menghapus catatan LOGIN_LOG sesuai filter. Hanya ADMIN; header sheet dipertahankan. */
 function deleteLoginActivity(token, filters) {
   requireRole_(token, ['ADMIN']);
