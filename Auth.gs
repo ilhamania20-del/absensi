@@ -168,6 +168,33 @@ function listUsers(token) {
   };
 }
 
+/** Mengambil riwayat login untuk ADMIN. Maksimal 200 catatan terbaru. */
+function listLoginActivity(token, filters) {
+  requireRole_(token, ['ADMIN']);
+  const f = filters || {};
+  const query = String(f.username || '').trim().toLowerCase();
+  const status = String(f.status || 'ALL').toUpperCase();
+  if (!['ALL', 'SUCCESS', 'FAILED'].includes(status)) throw new Error('Filter status login tidak valid.');
+  const logs = rowsAsObjects_('LOGIN_LOG');
+  const items = logs.map(row => {
+    const stamp = row.timestamp instanceof Date ? row.timestamp : new Date(row.timestamp);
+    const success = row.success === true || String(row.success).toLowerCase() === 'true';
+    return {
+      timestamp: isNaN(stamp.getTime()) ? '' : stamp.toISOString(),
+      username: String(row.username || ''),
+      success: success,
+      reason: String(row.reason || '')
+    };
+  }).filter(item => {
+    if (!item.timestamp) return false;
+    if (query && !item.username.toLowerCase().includes(query)) return false;
+    if (status === 'SUCCESS' && !item.success) return false;
+    if (status === 'FAILED' && item.success) return false;
+    return true;
+  }).sort((x, y) => new Date(y.timestamp).getTime() - new Date(x.timestamp).getTime()).slice(0, 200);
+  return { ok: true, logs: items };
+}
+
 function requireAuth_(token) {
   if (!token || typeof token !== 'string' || token.length > 300) throw new Error('Sesi tidak valid. Silakan login kembali.');
   const hash = digestHex_(token);
