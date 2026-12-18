@@ -15,7 +15,7 @@ function activatePage(pageId) {
   if (pageId === 'studentsPage') loadStudents();
   if (pageId === 'attendancePage') prepareAttendance();
   if (pageId === 'reportsPage') prepareReports();
-  if (pageId === 'usersPage') { loadUsers(); loadLoginActivity(); }
+  if (pageId === 'usersPage') { loadUsers(); loadLoginActivity(); loadActiveSessions(); }
 }
 function enterApp(user) {
   currentUser = user;
@@ -422,6 +422,48 @@ async function loadUsers() {
 }
 
 
+
+
+
+function sessionDate(value) {
+  if (!value) return '-';
+  return new Date(value).toLocaleString('id-ID', {day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+}
+async function loadActiveSessions() {
+  if (!sessionToken || !currentUser || currentUser.role !== 'ADMIN' || !$('activeSessionsBody')) return;
+  $('activeSessionsBody').innerHTML = '<tr><td colspan="7" class="empty">Memuat sesi aktif...</td></tr>';
+  try {
+    const result = await callServer('listActiveSessions', sessionToken);
+    const sessions = result.sessions || [];
+    $('activeSessionsBody').innerHTML = sessions.length ? sessions.map((s,i) =>
+      '<tr><td>'+(i+1)+'</td><td><b>'+esc(s.name)+'</b><br>'+esc(s.username)+'</td><td>'+esc(s.role)+'</td><td>'+esc(sessionDate(s.createdAt))+'</td><td>'+esc(sessionDate(s.expiresAt))+'</td><td>'+esc(s.status)+'</td><td><button class="action-btn danger" data-revoke-session="'+esc(s.id)+'">Akhiri Sesi</button><button class="action-btn danger" data-revoke-user-sessions="'+esc(s.userId)+'">Akhiri Semua Sesi Akun</button></td></tr>'
+    ).join('') : '<tr><td colspan="7" class="empty">Tidak ada sesi login aktif.</td></tr>';
+    $('activeSessionsCount').textContent = sessions.length + ' sesi aktif';
+    document.querySelectorAll('[data-revoke-session]').forEach(btn => btn.addEventListener('click', async () => {
+      if (!confirm('Akhiri sesi login ini? Pengguna pada perangkat tersebut harus login kembali.')) return;
+      btn.disabled = true;
+      try {
+        const r = await callServer('revokeLoginSession', sessionToken, btn.dataset.revokeSession);
+        showMessage($('activeSessionsMessage'), r.message, true);
+        await loadActiveSessions();
+      } catch (err) { showMessage($('activeSessionsMessage'), err.message); btn.disabled = false; }
+    }));
+    document.querySelectorAll('[data-revoke-user-sessions]').forEach(btn => btn.addEventListener('click', async () => {
+      if (!confirm('Akhiri seluruh sesi aktif akun guru ini? Guru harus login kembali di semua perangkat.')) return;
+      btn.disabled = true;
+      try {
+        const r = await callServer('revokeAllTeacherSessions', sessionToken, btn.dataset.revokeUserSessions);
+        showMessage($('activeSessionsMessage'), r.message, true);
+        await loadActiveSessions();
+      } catch (err) { showMessage($('activeSessionsMessage'), err.message); btn.disabled = false; }
+    }));
+    showMessage($('activeSessionsMessage'), 'Daftar sesi aktif berhasil diperbarui.', true);
+  } catch (err) {
+    $('activeSessionsBody').innerHTML = '<tr><td colspan="7" class="empty">'+esc(err.message)+'</td></tr>';
+    showMessage($('activeSessionsMessage'), err.message);
+  }
+}
+$('refreshActiveSessions').addEventListener('click', loadActiveSessions);
 
 let loginActivityCache = [];
 function getLoginActivityFilters() {
