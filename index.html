@@ -115,6 +115,16 @@
           <div class="table-wrap"><table><thead><tr><th>No.</th><th>Nama Guru</th><th>Username</th><th>Kelas yang Diakses</th><th>Status</th><th>Aksi</th></tr></thead><tbody id="userTableBody"><tr><td colspan="6" class="empty">Memuat akun...</td></tr></tbody></table></div>
           <div class="table-foot" id="userCount">0 akun</div>
           <div class="notice" style="margin-top:14px"><b>Keamanan:</b> Gunakan kata sandi minimal 12 karakter. Guru hanya dapat melihat data pada kelas yang ditentukan.</div>
+          <div class="content-card" style="margin-top:20px">
+            <div class="card-heading"><div><h3>Riwayat Aktivitas Login</h3><p>Pantau percobaan login akun guru dan administrator.</p></div><button id="refreshLoginActivity" class="outline-btn" type="button">Muat Ulang</button></div>
+            <div class="toolbar">
+              <input id="loginActivitySearch" type="search" placeholder="Cari username..." aria-label="Cari username aktivitas login">
+              <select id="loginActivityStatus" aria-label="Filter status login"><option value="ALL">Semua status</option><option value="SUCCESS">Login berhasil</option><option value="FAILED">Login gagal</option></select>
+            </div>
+            <div id="loginActivityMessage" class="inline-message" role="status"></div>
+            <div class="table-wrap"><table><thead><tr><th>No.</th><th>Waktu</th><th>Username</th><th>Status</th><th>Keterangan</th></tr></thead><tbody id="loginActivityBody"><tr><td colspan="5" class="empty">Memuat riwayat login...</td></tr></tbody></table></div>
+            <div class="table-foot" id="loginActivityCount">0 aktivitas</div>
+          </div>
         </div>
       </section>
 
