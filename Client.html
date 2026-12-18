@@ -260,11 +260,15 @@ function renderStudents() {
   const q = $('studentSearch').value.trim().toLowerCase();
   const kelas = $('classFilter').value;
   const rows = studentsCache.filter(s => (!kelas || s.kelas === kelas) && (!q || s.nama.toLowerCase().includes(q) || s.nis_nisn.toLowerCase().includes(q)));
-  $('studentTableBody').innerHTML = rows.length ? rows.map((s,i) => '<tr><td>'+(i+1)+'</td><td>'+esc(s.nis_nisn)+'</td><td><b>'+esc(s.nama)+'</b></td><td>'+esc(s.kelas)+'</td><td>'+esc(s.jenis_kelamin)+'</td><td><span class="status-pill">AKTIF</span></td><td>'+(currentUser && currentUser.role === 'ADMIN' ? '<button class="action-btn" data-edit="'+esc(s.student_id)+'">Edit</button><button class="action-btn danger" data-delete-student="'+esc(s.student_id)+'">Hapus</button>' : '—')+'</td></tr>').join('') : '<tr><td colspan="7" class="empty">Belum ada data siswa yang cocok.</td></tr>';
+  $('studentTableBody').innerHTML = rows.length ? rows.map((s,i) => '<tr><td>'+(i+1)+'</td><td>'+esc(s.nis_nisn)+'</td><td><b>'+esc(s.nama)+'</b></td><td>'+esc(s.kelas)+'</td><td>'+esc(s.jenis_kelamin)+'</td><td><span class="status-pill">AKTIF</span></td><td>'+('<button class="action-btn" data-history-student="'+esc(s.student_id)+'">Riwayat</button>' + (currentUser && currentUser.role === 'ADMIN' ? '<button class="action-btn" data-edit="'+esc(s.student_id)+'">Edit</button><button class="action-btn danger" data-delete-student="'+esc(s.student_id)+'">Hapus</button>' : ''))+'</td></tr>').join('') : '<tr><td colspan="7" class="empty">Belum ada data siswa yang cocok.</td></tr>';
   $('studentCount').textContent = rows.length + ' siswa ditampilkan';
   $('totalStudents').textContent = studentsCache.length;
   document.querySelectorAll('[data-edit]').forEach(btn => btn.addEventListener('click', () => {
     const s = studentsCache.find(x => x.student_id === btn.dataset.edit); if (s) openStudentModal(s);
+  }));
+  document.querySelectorAll('[data-history-student]').forEach(btn => btn.addEventListener('click', () => {
+    const s = studentsCache.find(x => x.student_id === btn.dataset.historyStudent);
+    if (s) openStudentHistory(s);
   }));
   document.querySelectorAll('[data-delete-student]').forEach(btn => btn.addEventListener('click', async () => {
     if (!currentUser || currentUser.role !== 'ADMIN') return;
@@ -449,6 +453,51 @@ $('reportPeriod').addEventListener('change', loadAttendanceReport);
 $('reportDate').addEventListener('change', loadAttendanceReport);
 $('reportClass').addEventListener('change', loadAttendanceReport);
 $('reportSearch').addEventListener('keydown', event => { if (event.key === 'Enter') loadAttendanceReport(); });
+
+let selectedHistoryStudentId = '';
+function openStudentHistory(student) {
+  selectedHistoryStudentId = student.student_id;
+  $('studentHistoryName').textContent = student.nama;
+  $('studentHistoryIdentity').textContent = 'NIS/NISN: ' + student.nis_nisn + ' • Kelas: ' + student.kelas;
+  const today = new Date();
+  const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
+  $('historyStartDate').value = reportDateString(firstDay);
+  $('historyEndDate').value = localDateValue();
+  $('studentHistoryBody').innerHTML = '<tr><td colspan="4" class="empty">Memuat riwayat absensi...</td></tr>';
+  $('studentHistoryModal').classList.remove('hidden');
+  loadStudentHistory();
+}
+function closeStudentHistory() {
+  $('studentHistoryModal').classList.add('hidden');
+  selectedHistoryStudentId = '';
+}
+document.querySelectorAll('[data-close-history]').forEach(el => el.addEventListener('click', closeStudentHistory));
+$('loadStudentHistoryButton').addEventListener('click', loadStudentHistory);
+async function loadStudentHistory() {
+  if (!selectedHistoryStudentId || !sessionToken) return;
+  const startDate = $('historyStartDate').value;
+  const endDate = $('historyEndDate').value;
+  if (!startDate || !endDate) { showMessage($('studentHistoryMessage'), 'Pilih tanggal awal dan tanggal akhir.'); return; }
+  $('loadStudentHistoryButton').disabled = true;
+  $('studentHistoryBody').innerHTML = '<tr><td colspan="4" class="empty">Memuat riwayat absensi...</td></tr>';
+  showMessage($('studentHistoryMessage'), 'Memuat riwayat...');
+  try {
+    const result = await callServer('getStudentAttendanceHistory', sessionToken, selectedHistoryStudentId, {startDate:startDate, endDate:endDate});
+    const s = result.summary || {};
+    $('historyHadir').textContent = s.HADIR || 0;
+    $('historySakit').textContent = s.SAKIT || 0;
+    $('historyIzin').textContent = s.IZIN || 0;
+    $('historyAlpa').textContent = s.ALPA || 0;
+    $('historyTotal').textContent = s.total || 0;
+    $('historyPercent').textContent = (result.percentage || 0) + '%';
+    const rows = result.history || [];
+    $('studentHistoryBody').innerHTML = rows.length ? rows.map((r,i) => '<tr><td>'+(i+1)+'</td><td>'+esc(new Date(r.tanggal + 'T00:00:00').toLocaleDateString('id-ID',{day:'2-digit',month:'long',year:'numeric'}))+'</td><td>'+esc(r.kelas)+'</td><td><span class="status-pill '+(r.status === 'ALPA' ? 'inactive' : '')+'">'+esc(r.status)+'</span></td></tr>').join('') : '<tr><td colspan="4" class="empty">Belum ada catatan absensi pada rentang tanggal ini.</td></tr>';
+    showMessage($('studentHistoryMessage'), 'Riwayat berhasil dimuat.', true);
+  } catch (err) {
+    $('studentHistoryBody').innerHTML = '<tr><td colspan="4" class="empty">'+esc(err.message)+'</td></tr>';
+    showMessage($('studentHistoryMessage'), err.message);
+  } finally { $('loadStudentHistoryButton').disabled = false; }
+}
 
 function reportCell(value) {
   const text = String(value == null ? '' : value);
