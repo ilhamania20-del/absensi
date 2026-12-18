@@ -345,3 +345,85 @@ function resetTeacherPassword(token, userId, newPassword) {
   revokeUserSessions_(id);
   return {ok:true, message:'Password berhasil diatur ulang. Guru harus login kembali menggunakan password baru.'};
 }
+
+
+/** Daftar sesi yang masih berlaku untuk pemantauan ADMIN. Token asli tidak pernah dikirim ke browser. */
+function listActiveSessions(token) {
+  requireRole_(token, ['ADMIN']);
+  const users = rowsAsObjects_('USERS');
+  const userMap = {};
+  users.forEach(u => { userMap[String(u.user_id)] = u; });
+  const now = Date.now();
+  const sessions = rowsAsObjects_('SESSIONS');
+  const items = sessions.map(s => {
+    const user = userMap[String(s.user_id)];
+    const created = s.created_at instanceof Date ? s.created_at : new Date(s.created_at);
+    const expires = s.expires_at instanceof Date ? s.expires_at : new Date(s.expires_at);
+    return {
+      id: String(s.session_id || ''),
+      userId: String(s.user_id || ''),
+      username: user ? String(user.username || '') : '(akun tidak ditemukan)',
+      name: user ? String(user.nama_lengkap || '') : '',
+      role: user ? String(user.role || '') : '',
+      status: user ? String(user.status || '') : '',
+      createdAt: isNaN(created.getTime()) ? '' : created.toISOString(),
+      expiresAt: isNaN(expires.getTime()) ? '' : expires.toISOString(),
+      revoked: s.revoked === true || String(s.revoked).toLowerCase() === 'true'
+    };
+  }).filter(s => s.id && !s.revoked && s.expiresAt && new Date(s.expiresAt).getTime() > now && s.status === 'AKTIF')
+    .sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  return {ok:true, sessions:items};
+}
+
+/** Mengakhiri satu sesi berdasarkan ID internal. Hanya ADMIN. */
+function revokeLoginSession(token, sessionId) {
+  requireRole_(token, ['ADMIN']);
+  const id = String(sessionId || '').trim();
+  if (!id) throw new Error('Identitas sesi tidak valid.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const sh = sheet_('SESSIONS');
+    const values = sh.getDataRange().getValues();
+    for (let i = 1; i < values.length; i++) {
+      if (String(values[i][0]) === id) {
+        if (values[i][5] === true || String(values[i][5]).toLowerCase() === 'true') {
+          return {ok:true, message:'Sesi tersebut sudah berakhir.'};
+        }
+        sh.getRange(i + 1, 6).setValue(true);
+        return {ok:true, message:'Sesi berhasil diakhiri.'};
+      }
+    }
+    throw new Error('Sesi tidak ditemukan.');
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Mengakhiri seluruh sesi aktif milik satu akun GURU. */
+function revokeAllTeacherSessions(token, userId) {
+  requireRole_(token, ['ADMIN']);
+  const id = String(userId || '').trim();
+  const user = rowsAsObjects_('USERS').find(u => String(u.user_id) === id && String(u.role) === 'GURU');
+  if (!user) throw new Error('Akun guru tidak ditemukan.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const sh = sheet_('SESSIONS');
+    const values = sh.getDataRange().getValues();
+    let count = 0;
+    const now = Date.now();
+    for (let i = 1; i < values.length; i++) {
+      if (String(values[i][1]) !== id) continue;
+      const expires = new Date(values[i][4]).getTime();
+      const revoked = values[i][5] === true || String(values[i][5]).toLowerCase() === 'true';
+      if (!revoked && expires > now) {
+        sh.getRange(i + 1, 6).setValue(true);
+        count++;
+      }
+    }
+    return {ok:true, revoked:count, message:count + ' sesi berhasil diakhiri.'};
+  } finally {
+    lock.releaseLock();
+  }
+}
