@@ -95,3 +95,28 @@ function getAttendanceReport(token, filters) {
     classes: Object.keys(classMap).sort((a, b) => a.localeCompare(b, 'id')).map(k => classMap[k])
   };
 }
+
+
+/**
+ * Mengambil riwayat absensi satu siswa pada rentang tanggal tertentu.
+ * Hak akses kelas diperiksa di server agar guru tidak dapat membaca kelas lain.
+ */
+function getStudentAttendanceHistory(token, studentId, filters) {
+  const auth = requireRole_(token, ['ADMIN', 'GURU']);
+  const id = String(studentId || '').trim();
+  if (!id) throw new Error('Identitas siswa tidak valid.');
+  const student = studentRows_().find(s => s.student_id === id);
+  if (!student) throw new Error('Data siswa tidak ditemukan.');
+  const allowed = teacherAllowedClasses_(auth);
+  if (allowed && !allowed.includes(student.kelas)) throw new Error('Anda tidak memiliki akses untuk melihat riwayat siswa ini.');
+  const f = filters || {};
+  const startDate = validateAttendanceDate_(f.startDate);
+  const endDate = validateAttendanceDate_(f.endDate);
+  if (startDate > endDate) throw new Error('Tanggal awal tidak boleh melewati tanggal akhir.');
+  const spanDays = Math.floor((Date.parse(endDate + 'T00:00:00Z') - Date.parse(startDate + 'T00:00:00Z')) / 86400000) + 1;
+  if (spanDays > 370) throw new Error('Rentang riwayat maksimal 370 hari.');
+  const history = attendanceRows_().filter(a => a.student_id === id && a.tanggal >= startDate && a.tanggal <= endDate && (!allowed || allowed.includes(a.kelas))).sort((a,b) => b.tanggal.localeCompare(a.tanggal)).map(a => ({tanggal:a.tanggal, kelas:a.kelas, status:a.status, recorded_by:a.recorded_by}));
+  const summary = {HADIR:0, SAKIT:0, IZIN:0, ALPA:0, total:history.length};
+  history.forEach(a => { if (Object.prototype.hasOwnProperty.call(summary,a.status) && a.status !== 'total') summary[a.status]++; });
+  return {ok:true, student:{student_id:student.student_id, nis_nisn:student.nis_nisn, nama:student.nama, kelas:student.kelas, jenis_kelamin:student.jenis_kelamin, status:student.status}, startDate:startDate, endDate:endDate, summary:summary, percentage:summary.total ? Math.round(summary.HADIR / summary.total * 100) : 0, history:history};
+}
