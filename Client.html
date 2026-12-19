@@ -82,7 +82,10 @@ async function loadStudentTrash() {
   $('studentTrashBody').innerHTML = '<tr><td colspan="7" class="empty">Memuat Sampah Siswa...</td></tr>';
   try {
     const result = await callServer('listDeletedStudents', sessionToken);
-    const rows = result.students || [];
+    if (!result || !Array.isArray(result.students)) {
+      throw new Error('Server tidak mengirim daftar Sampah Siswa. Muat ulang aplikasi setelah deployment terbaru.');
+    }
+    const rows = result.students;
     $('studentTrashBody').innerHTML = rows.length ? rows.map((s,i) =>
       '<tr><td>'+(i+1)+'</td><td>'+esc(s.nis_nisn)+'</td><td><b>'+esc(s.nama)+'</b></td><td>'+esc(s.kelas)+'</td><td>'+esc(s.previous_status)+'</td><td>'+esc(s.deleted_at ? new Date(s.deleted_at).toLocaleString('id-ID') : '-')+'</td><td><button class="action-btn" data-restore-student="'+esc(s.student_id)+'">Pulihkan</button></td></tr>'
     ).join('') : '<tr><td colspan="7" class="empty">Sampah Siswa kosong.</td></tr>';
