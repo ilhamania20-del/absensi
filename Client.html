@@ -68,6 +68,47 @@ document.querySelectorAll('[data-go]').forEach(btn => btn.addEventListener('clic
 $('addStudentButton').addEventListener('click', () => openStudentModal());
 $('refreshStudents').addEventListener('click', loadStudents);
 
+$('exportStudentBackupButton').addEventListener('click', async () => {
+  if (!sessionToken || !currentUser || currentUser.role !== 'ADMIN') return;
+  if (typeof XLSX === 'undefined') {
+    showMessage($('studentMessage'), 'Pustaka Excel belum berhasil dimuat. Periksa koneksi internet lalu muat ulang halaman.');
+    return;
+  }
+  const button = $('exportStudentBackupButton');
+  button.disabled = true;
+  button.textContent = 'Menyiapkan...';
+  try {
+    const result = await callServer('exportStudentBackup', sessionToken);
+    if (!result || !Array.isArray(result.students) || !Array.isArray(result.trash)) {
+      throw new Error('Server tidak mengirim data pencadangan dengan benar.');
+    }
+    const wb = XLSX.utils.book_new();
+    const studentRows = [
+      ['ID Siswa','NIS/NISN','Nama','Kelas','Jenis Kelamin','Status','Dibuat','Diperbarui'],
+      ...result.students.map(s => [s.student_id,s.nis_nisn,s.nama,s.kelas,s.jenis_kelamin,s.status,s.created_at,s.updated_at])
+    ];
+    const wsStudents = XLSX.utils.aoa_to_sheet(studentRows);
+    wsStudents['!cols'] = [{wch:38},{wch:18},{wch:28},{wch:14},{wch:16},{wch:14},{wch:24},{wch:24}];
+    XLSX.utils.book_append_sheet(wb, wsStudents, 'Data Siswa');
+    const trashRows = [
+      ['ID Siswa','Tanggal Dihapus','Status Sebelumnya','ID Penghapus','Nama Penghapus'],
+      ...result.trash.map(t => [t.student_id,t.deleted_at,t.previous_status,t.deleted_by,t.deleted_by_name])
+    ];
+    const wsTrash = XLSX.utils.aoa_to_sheet(trashRows);
+    wsTrash['!cols'] = [{wch:38},{wch:24},{wch:20},{wch:28},{wch:28}];
+    XLSX.utils.book_append_sheet(wb, wsTrash, 'Sampah Siswa');
+    const stamp = new Date(result.exported_at || Date.now()).toISOString().slice(0,10);
+    XLSX.writeFile(wb, 'Backup_Data_Siswa_' + stamp + '.xlsx');
+    showMessage($('studentMessage'), 'Pencadangan berhasil diunduh: ' + result.students.length + ' data siswa dan ' + result.trash.length + ' metadata Sampah Siswa. Data asli tidak diubah.', true);
+  } catch (err) {
+    showMessage($('studentMessage'), err.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Cadangkan Data Siswa';
+  }
+});
+
+
 $('toggleStudentTrash').addEventListener('click', async () => {
   const panel = $('studentTrashPanel');
   const opening = panel.classList.contains('hidden');
