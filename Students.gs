@@ -61,7 +61,9 @@ function listStudents(token, filters) {
   const f = filters || {};
   const kelas = String(f.kelas || '').trim();
   const q = String(f.q || '').trim().toLowerCase();
-  let rows = studentRows_().filter(s => s.status === 'AKTIF');
+  let rows = studentRows_();
+  // Admin dapat melihat siswa aktif dan nonaktif; guru hanya melihat siswa aktif.
+  if (auth.role !== 'ADMIN') rows = rows.filter(s => s.status === 'AKTIF');
   if (allowed && allowed.length) rows = rows.filter(s => allowed.includes(s.kelas));
   if (allowed && !allowed.length) rows = [];
   if (kelas) rows = rows.filter(s => s.kelas === kelas);
@@ -102,7 +104,7 @@ function saveStudent(token, input) {
     const existing = rows.find(s => s.student_id === id);
     if (!existing) throw new Error('Data siswa tidak ditemukan.');
     sh.getRange(existing.row, 2, 1, 7).setValues([[
-      nis, nama, kelas, gender, 'AKTIF', existing.created_at || now, now
+      nis, nama, kelas, gender, existing.status || 'AKTIF', existing.created_at || now, now
     ]]);
     logAudit_(actor, 'UPDATE_STUDENT', 'SISWA', id, nis, 'Memperbarui data siswa: ' + nama + ' (' + kelas + ').');
     return { ok: true, message: 'Data siswa berhasil diperbarui.' };
