@@ -336,3 +336,38 @@ function importStudents(token, inputRows) {
     message:accepted.length + ' siswa berhasil diimpor; ' + skipped + ' duplikat dilewati; ' + errors.length + ' baris tidak valid.'
   };
 }
+
+
+/**
+ * Menyediakan data pencadangan siswa untuk ADMIN.
+ * Mencakup seluruh status siswa dan metadata Sampah Siswa.
+ * Tidak mengubah atau menghapus data apa pun.
+ */
+function exportStudentBackup(token) {
+  const actor = requireRole_(token, ['ADMIN']);
+  const toIso = value => value instanceof Date ? value.toISOString() : String(value == null ? '' : value);
+  const students = studentRows_().map(s => ({
+    student_id:s.student_id,
+    nis_nisn:s.nis_nisn,
+    nama:s.nama,
+    kelas:s.kelas,
+    jenis_kelamin:s.jenis_kelamin,
+    status:s.status,
+    created_at:toIso(s.created_at),
+    updated_at:toIso(s.updated_at)
+  }));
+  const trash = studentTrashRows_().map(t => ({
+    student_id:t.student_id,
+    deleted_at:toIso(t.deleted_at),
+    previous_status:t.previous_status,
+    deleted_by:t.deleted_by,
+    deleted_by_name:t.deleted_by_name
+  }));
+  logAudit_(actor, 'EXPORT_STUDENT_BACKUP', 'SISWA', '', '', 'Mengekspor pencadangan data siswa: ' + students.length + ' data siswa dan ' + trash.length + ' metadata sampah siswa. Data asli tidak diubah.');
+  return {
+    ok:true,
+    exported_at:new Date().toISOString(),
+    students:students,
+    trash:trash
+  };
+}
