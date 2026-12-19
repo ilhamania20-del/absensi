@@ -166,6 +166,16 @@
           <div id="studentMessage" class="inline-message"></div>
           <div class="table-wrap"><table><thead><tr><th>No.</th><th>NIS/NISN</th><th>Nama siswa</th><th>Kelas</th><th>L/P</th><th>Status</th><th>Aksi</th></tr></thead><tbody id="studentTableBody"><tr><td colspan="7" class="empty">Memuat data siswa...</td></tr></tbody></table></div>
           <div class="table-foot" id="studentCount">0 siswa</div>
+          <div class="student-trash-toolbar admin-only" style="margin:12px 0">
+            <button id="toggleStudentTrash" class="outline-btn" type="button">Sampah Siswa</button>
+          </div>
+          <div id="studentTrashPanel" class="content-card hidden admin-only" style="margin-top:12px">
+            <div class="card-heading"><div><h3>Sampah Siswa</h3><p>Siswa yang dipindahkan ke sini dapat dipulihkan tanpa kehilangan riwayat absensi.</p></div><button id="refreshStudentTrash" class="outline-btn" type="button">Muat Ulang</button></div>
+            <div id="studentTrashMessage" class="inline-message" role="status"></div>
+            <div class="table-wrap"><table><thead><tr><th>No.</th><th>NIS/NISN</th><th>Nama Siswa</th><th>Kelas</th><th>Status Sebelumnya</th><th>Tanggal Dihapus</th><th>Aksi</th></tr></thead><tbody id="studentTrashBody"><tr><td colspan="7" class="empty">Belum ada data.</td></tr></tbody></table></div>
+            <div class="table-foot" id="studentTrashCount">0 siswa di sampah</div>
+          </div>
+
         </div>
       </section>
     </main>
