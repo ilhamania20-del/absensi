@@ -109,6 +109,143 @@ $('exportStudentBackupButton').addEventListener('click', async () => {
 });
 
 
+
+// Pemulihan backup siswa: baca workbook, minta pratinjau server, lalu pulihkan pilihan.
+let parsedStudentBackup = null;
+let restoreBackupCandidates = [];
+
+function resetStudentBackupRestore() {
+  parsedStudentBackup = null;
+  restoreBackupCandidates = [];
+  $('studentBackupFile').value = '';
+  $('restoreBackupPreviewWrap').classList.add('hidden');
+  $('restoreBackupPreviewBody').innerHTML = '';
+  $('restoreBackupSummary').textContent = '';
+  $('restoreBackupSelectionCount').textContent = '0 dipilih';
+  $('runRestoreBackup').disabled = true;
+  $('restoreBackupSelectAll').checked = false;
+  $('restoreBackupMessage').textContent = 'File harus memiliki sheet Data Siswa dan Sampah Siswa.';
+}
+
+$('restoreStudentBackupButton').addEventListener('click', () => {
+  if (!sessionToken || !currentUser || currentUser.role !== 'ADMIN') return;
+  const panel = $('restoreBackupPanel');
+  const opening = panel.classList.contains('hidden');
+  panel.classList.toggle('hidden', !opening);
+  if (!opening) resetStudentBackupRestore();
+});
+$('cancelRestoreBackup').addEventListener('click', () => {
+  $('restoreBackupPanel').classList.add('hidden');
+  resetStudentBackupRestore();
+});
+
+$('studentBackupFile').addEventListener('change', async event => {
+  const file = event.target.files && event.target.files[0];
+  resetStudentBackupRestore();
+  if (!file) return;
+  $('studentBackupFile').files = event.target.files;
+  if (typeof XLSX === 'undefined') {
+    $('restoreBackupMessage').textContent = 'Pustaka Excel belum tersedia. Muat ulang halaman dan coba lagi.';
+    return;
+  }
+  $('restoreBackupMessage').textContent = 'Membaca dan memvalidasi file backup...';
+  try {
+    const buffer = await file.arrayBuffer();
+    const workbook = XLSX.read(buffer, {type:'array', cellDates:true});
+    if (!workbook.SheetNames.includes('Data Siswa') || !workbook.SheetNames.includes('Sampah Siswa')) {
+      throw new Error('File harus memiliki dua sheet: Data Siswa dan Sampah Siswa.');
+    }
+    const students = XLSX.utils.sheet_to_json(workbook.Sheets['Data Siswa'], {defval:'', raw:false});
+    const trash = XLSX.utils.sheet_to_json(workbook.Sheets['Sampah Siswa'], {defval:'', raw:false});
+    parsedStudentBackup = {
+      students: students.map(s => ({
+        student_id:String(s['ID Siswa'] || '').trim(),
+        nis_nisn:String(s['NIS/NISN'] || '').trim(),
+        nama:String(s['Nama'] || '').trim(),
+        kelas:String(s['Kelas'] || '').trim(),
+        jenis_kelamin:String(s['Jenis Kelamin'] || '').trim(),
+        status:String(s['Status'] || 'AKTIF').trim(),
+        created_at:s['Dibuat'] || '',
+        updated_at:s['Diperbarui'] || ''
+      })),
+      trash: trash.map(t => ({
+        student_id:String(t['ID Siswa'] || '').trim(),
+        deleted_at:t['Tanggal Dihapus'] || '',
+        previous_status:String(t['Status Sebelumnya'] || 'AKTIF').trim(),
+        deleted_by:String(t['ID Penghapus'] || '').trim(),
+        deleted_by_name:String(t['Nama Penghapus'] || '').trim()
+      }))
+    };
+    const preview = await callServer('previewStudentBackupRestore', sessionToken, parsedStudentBackup);
+    if (!preview || !Array.isArray(preview.candidates)) throw new Error('Server tidak mengirim pratinjau yang benar.');
+    restoreBackupCandidates = preview.candidates;
+    $('restoreBackupSummary').textContent = preview.message;
+    $('restoreBackupPreviewBody').innerHTML = '';
+    preview.candidates.forEach(s => {
+      const tr = document.createElement('tr');
+      const tdCheck = document.createElement('td');
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.className = 'restore-backup-row-check';
+      checkbox.value = s.student_id;
+      checkbox.checked = true;
+      tdCheck.appendChild(checkbox);
+      tr.appendChild(tdCheck);
+      [s.nis_nisn, s.nama, s.kelas, s.status].forEach(value => {
+        const td = document.createElement('td');
+        td.textContent = String(value == null ? '' : value);
+        tr.appendChild(td);
+      });
+      $('restoreBackupPreviewBody').appendChild(tr);
+    });
+    $('restoreBackupPreviewWrap').classList.remove('hidden');
+    $('restoreBackupMessage').textContent = 'Pratinjau selesai. Periksa pilihan sebelum memulihkan.';
+    $('restoreBackupSelectAll').checked = preview.candidates.length > 0;
+    updateRestoreBackupSelection();
+  } catch (err) {
+    parsedStudentBackup = null;
+    $('restoreBackupMessage').textContent = err.message || String(err);
+  }
+});
+
+function updateRestoreBackupSelection() {
+  const checks = Array.from(document.querySelectorAll('.restore-backup-row-check'));
+  const selected = checks.filter(c => c.checked);
+  $('restoreBackupSelectionCount').textContent = selected.length + ' dari ' + checks.length + ' dipilih';
+  $('runRestoreBackup').disabled = !parsedStudentBackup || selected.length === 0;
+  $('restoreBackupSelectAll').checked = checks.length > 0 && selected.length === checks.length;
+}
+
+$('restoreBackupPreviewBody').addEventListener('change', updateRestoreBackupSelection);
+$('restoreBackupSelectAll').addEventListener('change', () => {
+  document.querySelectorAll('.restore-backup-row-check').forEach(c => { c.checked = $('restoreBackupSelectAll').checked; });
+  updateRestoreBackupSelection();
+});
+
+$('runRestoreBackup').addEventListener('click', async () => {
+  if (!parsedStudentBackup || !sessionToken || !currentUser || currentUser.role !== 'ADMIN') return;
+  const selectedIds = Array.from(document.querySelectorAll('.restore-backup-row-check:checked')).map(c => c.value);
+  if (!selectedIds.length) return;
+  if (!confirm('Pulihkan ' + selectedIds.length + ' identitas siswa terpilih? Data yang sudah ada tidak akan ditimpa dan riwayat absensi tidak diubah.')) return;
+  const button = $('runRestoreBackup');
+  button.disabled = true;
+  button.textContent = 'Memulihkan...';
+  try {
+    const result = await callServer('restoreStudentBackup', sessionToken, parsedStudentBackup, selectedIds);
+    $('restoreBackupMessage').textContent = result.message;
+    showMessage($('studentMessage'), result.message, true);
+    await loadStudents();
+    await refreshDashboard();
+    await loadStudentTrash();
+    resetStudentBackupRestore();
+  } catch (err) {
+    $('restoreBackupMessage').textContent = err.message || String(err);
+    button.disabled = false;
+  } finally {
+    button.textContent = 'Pulihkan Pilihan';
+  }
+});
+
 $('toggleStudentTrash').addEventListener('click', async () => {
   const panel = $('studentTrashPanel');
   const opening = panel.classList.contains('hidden');
