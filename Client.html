@@ -262,19 +262,40 @@ $('runStudentImport').addEventListener('click', async () => {
 function renderStudents() {
   const q = $('studentSearch').value.trim().toLowerCase();
   const kelas = $('classFilter').value;
-  const rows = studentsCache.filter(s => (!kelas || s.kelas === kelas) && (!q || s.nama.toLowerCase().includes(q) || s.nis_nisn.toLowerCase().includes(q)));
-  $('studentTableBody').innerHTML = rows.length ? rows.map((s,i) => '<tr><td>'+(i+1)+'</td><td>'+esc(s.nis_nisn)+'</td><td><b>'+esc(s.nama)+'</b></td><td>'+esc(s.kelas)+'</td><td>'+esc(s.jenis_kelamin)+'</td><td><span class="status-pill">AKTIF</span></td><td>'+('<button class="action-btn" data-history-student="'+esc(s.student_id)+'">Riwayat</button>' + (currentUser && currentUser.role === 'ADMIN' ? '<button class="action-btn" data-edit="'+esc(s.student_id)+'">Edit</button><button class="action-btn danger" data-delete-student="'+esc(s.student_id)+'">Hapus</button>' : ''))+'</td></tr>').join('') : '<tr><td colspan="7" class="empty">Belum ada data siswa yang cocok.</td></tr>';
+  const isAdmin = currentUser && currentUser.role === 'ADMIN';
+  const rows = studentsCache.filter(s =>
+    (!kelas || s.kelas === kelas) &&
+    (!q || s.nama.toLowerCase().includes(q) || s.nis_nisn.toLowerCase().includes(q))
+  );
+
+  $('studentTableBody').innerHTML = rows.length ? rows.map((s,i) => {
+    const active = s.status === 'AKTIF';
+    const statusBadge = active
+      ? '<span class="status-pill">AKTIF</span>'
+      : '<span class="status-pill inactive">NONAKTIF</span>';
+    const adminActions = isAdmin
+      ? '<button class="action-btn" data-edit="'+esc(s.student_id)+'">Edit</button>' +
+        (active
+          ? '<button class="action-btn" data-disable="'+esc(s.student_id)+'">Nonaktifkan</button>'
+          : '<button class="action-btn" data-enable="'+esc(s.student_id)+'">Aktifkan</button>') +
+        '<button class="action-btn danger" data-delete-student="'+esc(s.student_id)+'">Hapus</button>'
+      : '';
+    return '<tr><td>'+(i+1)+'</td><td>'+esc(s.nis_nisn)+'</td><td><b>'+esc(s.nama)+'</b></td><td>'+esc(s.kelas)+'</td><td>'+esc(s.jenis_kelamin)+'</td><td>'+statusBadge+'</td><td><button class="action-btn" data-history-student="'+esc(s.student_id)+'">Riwayat</button>'+adminActions+'</td></tr>';
+  }).join('') : '<tr><td colspan="7" class="empty">Belum ada data siswa yang cocok.</td></tr>';
+
   $('studentCount').textContent = rows.length + ' siswa ditampilkan';
   $('totalStudents').textContent = studentsCache.length;
+
   document.querySelectorAll('[data-edit]').forEach(btn => btn.addEventListener('click', () => {
-    const s = studentsCache.find(x => x.student_id === btn.dataset.edit); if (s) openStudentModal(s);
+    const s = studentsCache.find(x => x.student_id === btn.dataset.edit);
+    if (s) openStudentModal(s);
   }));
   document.querySelectorAll('[data-history-student]').forEach(btn => btn.addEventListener('click', () => {
     const s = studentsCache.find(x => x.student_id === btn.dataset.historyStudent);
     if (s) openStudentHistory(s);
   }));
   document.querySelectorAll('[data-delete-student]').forEach(btn => btn.addEventListener('click', async () => {
-    if (!currentUser || currentUser.role !== 'ADMIN') return;
+    if (!isAdmin) return;
     const s = studentsCache.find(x => x.student_id === btn.dataset.deleteStudent);
     if (!s) return;
     const approved = confirm(
@@ -294,12 +315,31 @@ function renderStudents() {
       btn.disabled = false;
     }
   }));
-  document.querySelectorAll('[data-disable]').forEach(btn => btn.addEventListener('click', async () => {
-    const s = studentsCache.find(x => x.student_id === btn.dataset.disable);
-    if (!s || !confirm('Nonaktifkan data siswa '+s.nama+'? Data tidak akan dihapus.')) return;
-    try { const r = await callServer('setStudentStatus', sessionToken, s.student_id, 'NONAKTIF'); showMessage($('studentMessage'), r.message, true); await loadStudents(); await refreshDashboard(); }
-    catch (err) { showMessage($('studentMessage'), err.message); }
-  }));
+
+  async function changeStudentStatus(button, targetStatus) {
+    if (!isAdmin) return;
+    const id = button.dataset[targetStatus === 'AKTIF' ? 'enable' : 'disable'];
+    const s = studentsCache.find(x => x.student_id === id);
+    if (!s) return;
+    const action = targetStatus === 'AKTIF' ? 'mengaktifkan' : 'menonaktifkan';
+    if (!confirm('Apakah Anda yakin ingin '+action+' siswa '+s.nama+'? Data siswa dan riwayat absensinya tidak akan dihapus.')) return;
+    button.disabled = true;
+    try {
+      const result = await callServer('setStudentStatus', sessionToken, s.student_id, targetStatus);
+      showMessage($('studentMessage'), result.message, true);
+      await loadStudents();
+      await refreshDashboard();
+    } catch (err) {
+      showMessage($('studentMessage'), err.message);
+      button.disabled = false;
+    }
+  }
+  document.querySelectorAll('[data-disable]').forEach(btn =>
+    btn.addEventListener('click', () => changeStudentStatus(btn, 'NONAKTIF'))
+  );
+  document.querySelectorAll('[data-enable]').forEach(btn =>
+    btn.addEventListener('click', () => changeStudentStatus(btn, 'AKTIF'))
+  );
 }
 async function refreshDashboard() {
   if (!sessionToken) return;
