@@ -7,6 +7,8 @@ const STUDENT_HEADERS = [
   'student_id', 'nis_nisn', 'nama', 'kelas',
   'jenis_kelamin', 'status', 'created_at', 'updated_at'
 ];
+const STUDENT_TRASH_SHEET = 'STUDENT_TRASH';
+const STUDENT_TRASH_HEADERS = ['student_id','deleted_at','previous_status','deleted_by','deleted_by_name'];
 
 function studentSheet_() {
   const ss = getDb_();
@@ -30,6 +32,33 @@ function canonicalNisKey_(value) {
   const s = String(value == null ? '' : value).trim().toLowerCase();
   if (/^\d+$/.test(s)) return s.replace(/^0+(?=\d)/, '');
   return s;
+}
+
+function studentTrashSheet_() {
+  const ss = getDb_();
+  let sh = ss.getSheetByName(STUDENT_TRASH_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(STUDENT_TRASH_SHEET);
+    sh.getRange(1, 1, 1, STUDENT_TRASH_HEADERS.length).setValues([STUDENT_TRASH_HEADERS]);
+    sh.setFrozenRows(1);
+  } else {
+    const headers = sh.getRange(1, 1, 1, STUDENT_TRASH_HEADERS.length).getValues()[0];
+    if (headers.join('|') !== STUDENT_TRASH_HEADERS.join('|')) {
+      throw new Error('Header sheet STUDENT_TRASH tidak sesuai. Jangan mengubah header secara manual.');
+    }
+  }
+  return sh;
+}
+
+function studentTrashRows_() {
+  const sh = studentTrashSheet_();
+  const values = sh.getDataRange().getValues();
+  if (values.length < 2) return [];
+  return values.slice(1).map((r,i) => ({
+    row:i+2, student_id:String(r[0] || ''), deleted_at:r[1],
+    previous_status:String(r[2] || 'AKTIF'),
+    deleted_by:String(r[3] || ''), deleted_by_name:String(r[4] || '')
+  })).filter(x => x.student_id);
 }
 
 function studentRows_() {
@@ -61,7 +90,7 @@ function listStudents(token, filters) {
   const f = filters || {};
   const kelas = String(f.kelas || '').trim();
   const q = String(f.q || '').trim().toLowerCase();
-  let rows = studentRows_();
+  let rows = studentRows_().filter(s => s.status !== 'DIHAPUS');
   // Admin dapat melihat siswa aktif dan nonaktif; guru hanya melihat siswa aktif.
   if (auth.role !== 'ADMIN') rows = rows.filter(s => s.status === 'AKTIF');
   if (allowed && allowed.length) rows = rows.filter(s => allowed.includes(s.kelas));
@@ -122,7 +151,7 @@ function setStudentStatus(token, studentId, status) {
   if (!['AKTIF', 'NONAKTIF'].includes(next)) throw new Error('Status siswa tidak valid.');
   const rows = studentRows_();
   const s = rows.find(x => x.student_id === String(studentId));
-  if (!s) throw new Error('Data siswa tidak ditemukan.');
+  if (!s || s.status === 'DIHAPUS') throw new Error('Data siswa tidak ditemukan atau berada di Sampah Siswa.');
   const sh = studentSheet_();
   sh.getRange(s.row, 6).setValue(next);
   sh.getRange(s.row, 8).setValue(new Date());
@@ -132,36 +161,58 @@ function setStudentStatus(token, studentId, status) {
 
 
 /**
- * Menghapus satu siswa beserta seluruh riwayat absensinya.
- * Hanya ADMIN yang boleh menjalankan operasi permanen ini.
+ * Memindahkan siswa ke Sampah Siswa tanpa menghapus data maupun riwayat absensi.
+ * Hanya ADMIN yang dapat menjalankan operasi ini.
  */
 function deleteStudent(token, studentId) {
   const actor = requireRole_(token, ['ADMIN']);
   const id = String(studentId || '').trim();
   if (!id) throw new Error('Identitas siswa tidak valid.');
-
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
-    const student = studentRows_().find(s => s.student_id === id);
-    if (!student) throw new Error('Data siswa tidak ditemukan atau sudah dihapus.');
+    const student = studentRows_().find(x => x.student_id === id);
+    if (!student || student.status === 'DIHAPUS') throw new Error('Data siswa tidak ditemukan atau sudah berada di Sampah Siswa.');
+    const trash = studentTrashRows_();
+    if (trash.some(x => x.student_id === id)) throw new Error('Data siswa sudah tercatat di Sampah Siswa.');
+    studentTrashSheet_().appendRow([id, new Date(), student.status || 'AKTIF', actor.user_id || '', actor.name || actor.username || '']);
+    studentSheet_().getRange(student.row, 6).setValue('DIHAPUS');
+    studentSheet_().getRange(student.row, 8).setValue(new Date());
+    logAudit_(actor, 'MOVE_STUDENT_TO_TRASH', 'SISWA', id, student.nis_nisn, 'Memindahkan siswa ' + student.nama + ' (' + student.kelas + ') ke Sampah Siswa. Riwayat absensi dipertahankan.');
+    return {ok:true, message:'Siswa ' + student.nama + ' dipindahkan ke Sampah Siswa. Riwayat absensinya tetap tersimpan.'};
+  } finally {
+    lock.releaseLock();
+  }
+}
 
-    const attendanceSheet = attendanceSheet_();
-    const attendanceMatches = attendanceRows_()
-      .filter(a => a.student_id === id)
-      .map(a => a.row)
-      .sort((a, b) => b - a);
+function listDeletedStudents(token) {
+  requireRole_(token, ['ADMIN']);
+  const trash = studentTrashRows_();
+  const byId = new Map(trash.map(x => [x.student_id,x]));
+  const rows = studentRows_().filter(x => x.status === 'DIHAPUS' && byId.has(x.student_id));
+  return {ok:true, students:rows.map(s => {
+    const t = byId.get(s.student_id);
+    return {student_id:s.student_id,nis_nisn:s.nis_nisn,nama:s.nama,kelas:s.kelas,
+      jenis_kelamin:s.jenis_kelamin,deleted_at:t.deleted_at,previous_status:t.previous_status};
+  })};
+}
 
-    attendanceMatches.forEach(rowNumber => attendanceSheet.deleteRow(rowNumber));
-    studentSheet_().deleteRow(student.row);
-    logAudit_(actor, 'DELETE_STUDENT', 'SISWA', student.student_id, student.nis_nisn, 'Menghapus siswa ' + student.nama + ' (' + student.kelas + ') beserta ' + attendanceMatches.length + ' catatan absensi.');
-
-    return {
-      ok: true,
-      deletedAttendance: attendanceMatches.length,
-      message: 'Data siswa ' + student.nama + ' berhasil dihapus beserta ' +
-        attendanceMatches.length + ' catatan absensinya.'
-    };
+function restoreStudent(token, studentId) {
+  const actor = requireRole_(token, ['ADMIN']);
+  const id = String(studentId || '').trim();
+  if (!id) throw new Error('Identitas siswa tidak valid.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const student = studentRows_().find(x => x.student_id === id && x.status === 'DIHAPUS');
+    const trash = studentTrashRows_().find(x => x.student_id === id);
+    if (!student || !trash) throw new Error('Data siswa tidak ditemukan di Sampah Siswa.');
+    const restoredStatus = ['AKTIF','NONAKTIF'].includes(trash.previous_status) ? trash.previous_status : 'AKTIF';
+    studentSheet_().getRange(student.row, 6).setValue(restoredStatus);
+    studentSheet_().getRange(student.row, 8).setValue(new Date());
+    studentTrashSheet_().deleteRow(trash.row);
+    logAudit_(actor, 'RESTORE_STUDENT', 'SISWA', id, student.nis_nisn, 'Memulihkan siswa ' + student.nama + ' (' + student.kelas + ') dengan status ' + restoredStatus + '. Riwayat absensi tetap tersedia.');
+    return {ok:true,message:'Siswa ' + student.nama + ' berhasil dipulihkan dengan status ' + restoredStatus + '. Riwayat absensi tetap tersedia.'};
   } finally {
     lock.releaseLock();
   }
