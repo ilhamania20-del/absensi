@@ -192,8 +192,11 @@ function listDeletedStudents(token) {
   const rows = studentRows_().filter(x => x.status === 'DIHAPUS' && byId.has(x.student_id));
   return {ok:true, students:rows.map(s => {
     const t = byId.get(s.student_id);
+    const deletedAt = t.deleted_at instanceof Date
+      ? t.deleted_at.toISOString()
+      : String(t.deleted_at || '');
     return {student_id:s.student_id,nis_nisn:s.nis_nisn,nama:s.nama,kelas:s.kelas,
-      jenis_kelamin:s.jenis_kelamin,deleted_at:t.deleted_at,previous_status:t.previous_status};
+      jenis_kelamin:s.jenis_kelamin,deleted_at:deletedAt,previous_status:t.previous_status};
   })};
 }
 
