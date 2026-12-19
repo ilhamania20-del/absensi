@@ -87,7 +87,7 @@ async function loadStudentTrash() {
     }
     const rows = result.students;
     $('studentTrashBody').innerHTML = rows.length ? rows.map((s,i) =>
-      '<tr><td>'+(i+1)+'</td><td>'+esc(s.nis_nisn)+'</td><td><b>'+esc(s.nama)+'</b></td><td>'+esc(s.kelas)+'</td><td>'+esc(s.previous_status)+'</td><td>'+esc(s.deleted_at ? new Date(s.deleted_at).toLocaleString('id-ID') : '-')+'</td><td><button class="action-btn" data-restore-student="'+esc(s.student_id)+'">Pulihkan</button></td></tr>'
+      '<tr><td>'+(i+1)+'</td><td>'+esc(s.nis_nisn)+'</td><td><b>'+esc(s.nama)+'</b></td><td>'+esc(s.kelas)+'</td><td>'+esc(s.previous_status)+'</td><td>'+esc(s.deleted_at ? new Date(s.deleted_at).toLocaleString('id-ID') : '-')+'</td><td><button class="action-btn" data-restore-student="'+esc(s.student_id)+'">Pulihkan</button> <button class="action-btn danger-btn" data-permanent-delete-student="'+esc(s.student_id)+'">Hapus Permanen</button></td></tr>'
     ).join('') : '<tr><td colspan="7" class="empty">Sampah Siswa kosong.</td></tr>';
     $('studentTrashCount').textContent = rows.length + ' siswa di sampah';
     document.querySelectorAll('[data-restore-student]').forEach(btn => btn.addEventListener('click', async () => {
@@ -97,6 +97,25 @@ async function loadStudentTrash() {
       try {
         const restored = await callServer('restoreStudent', sessionToken, s.student_id);
         showMessage($('studentTrashMessage'), restored.message, true);
+        await loadStudentTrash();
+        await loadStudents();
+        await refreshDashboard();
+      } catch (err) {
+        showMessage($('studentTrashMessage'), err.message);
+        btn.disabled = false;
+      }
+    }));
+    document.querySelectorAll('[data-permanent-delete-student]').forEach(btn => btn.addEventListener('click', async () => {
+      const s = rows.find(x => x.student_id === btn.dataset.permanentDeleteStudent);
+      if (!s) return;
+      const first = confirm('PERINGATAN: Identitas '+s.nama+' akan dihapus permanen dari Data Siswa dan Sampah Siswa. Catatan absensi historis tetap disimpan. Lanjutkan?');
+      if (!first) return;
+      const typedName = prompt('Untuk konfirmasi, ketik nama siswa persis seperti berikut:\n'+s.nama);
+      if (typedName === null) return;
+      btn.disabled = true;
+      try {
+        const result = await callServer('permanentlyDeleteStudent', sessionToken, s.student_id, typedName);
+        showMessage($('studentTrashMessage'), result.message, true);
         await loadStudentTrash();
         await loadStudents();
         await refreshDashboard();
