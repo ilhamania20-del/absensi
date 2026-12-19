@@ -221,6 +221,48 @@ function restoreStudent(token, studentId) {
   }
 }
 
+
+/**
+ * Menghapus permanen identitas siswa dari STUDENTS dan STUDENT_TRASH.
+ * Catatan ATTENDANCE sengaja TIDAK dihapus agar rekap historis tetap tersedia.
+ * Hanya ADMIN yang dapat menjalankan operasi ini.
+ */
+function permanentlyDeleteStudent(token, studentId, confirmationName) {
+  const actor = requireRole_(token, ['ADMIN']);
+  const id = String(studentId || '').trim();
+  const confirmedName = String(confirmationName || '').trim();
+  if (!id || !confirmedName) throw new Error('Konfirmasi penghapusan tidak lengkap.');
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const student = studentRows_().find(x => x.student_id === id && x.status === 'DIHAPUS');
+    const trash = studentTrashRows_().find(x => x.student_id === id);
+    if (!student || !trash) throw new Error('Siswa tidak ditemukan di Sampah Siswa.');
+    if (confirmedName !== student.nama) throw new Error('Nama yang diketik tidak sesuai. Penghapusan dibatalkan.');
+
+    // Simpan jumlah catatan sebelum menghapus identitas, tanpa mengubah sheet ATTENDANCE.
+    const attendanceCount = attendanceRows_().filter(a => a.student_id === id).length;
+    studentSheet_().deleteRow(student.row);
+    studentTrashSheet_().deleteRow(trash.row);
+
+    logAudit_(actor, 'PERMANENT_DELETE_STUDENT', 'SISWA', id, student.nis_nisn,
+      'Menghapus permanen identitas siswa ' + student.nama + ' (' + student.kelas +
+      ') dari Data Siswa dan Sampah Siswa. ' + attendanceCount +
+      ' catatan absensi historis tetap dipertahankan di sheet ATTENDANCE.');
+
+    return {
+      ok: true,
+      attendance_kept: attendanceCount,
+      message: 'Identitas siswa ' + student.nama +
+        ' berhasil dihapus permanen. ' + attendanceCount +
+        ' catatan absensi historis tetap dipertahankan.'
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function listStudentClasses(token) {
   const auth = requireRole_(token, ['ADMIN', 'GURU']);
   const allowed = teacherAllowedClasses_(auth);
