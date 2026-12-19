@@ -155,6 +155,16 @@
       <section id="studentsPage" class="page-section hidden">
         <div class="content-card">
           <div class="card-heading"><div><h3>Data Siswa</h3><p>Tambah, cari, dan kelola data peserta didik.</p></div><div class="student-heading-actions"><button id="exportStudentBackupButton" class="outline-btn admin-only" type="button">Cadangkan Data Siswa</button><button id="importStudentsButton" class="outline-btn admin-only" type="button">Impor dari Excel</button><button id="addStudentButton" class="primary-btn">＋ Tambah Siswa</button></div></div>
+          <div id="restoreBackupPanel" class="import-panel hidden admin-only" style="margin-bottom:14px">
+            <div class="import-panel-heading"><div><b>Pemulihan Backup Data Siswa</b><p>Pilih file Backup_Data_Siswa.xlsx. Data yang sudah ada tidak akan ditimpa.</p></div></div>
+            <label for="studentBackupFile">Pilih file backup Excel</label><input id="studentBackupFile" type="file" accept=".xlsx,.xls">
+            <p id="restoreBackupMessage" class="hint-text">File harus memiliki sheet Data Siswa dan Sampah Siswa.</p>
+            <div id="restoreBackupPreviewWrap" class="hidden">
+              <div id="restoreBackupSummary" class="hint-text"></div>
+              <div class="table-wrap"><table><thead><tr><th><input id="restoreBackupSelectAll" type="checkbox" aria-label="Pilih semua"></th><th>NIS/NISN</th><th>Nama</th><th>Kelas</th><th>Status</th></tr></thead><tbody id="restoreBackupPreviewBody"></tbody></table></div>
+              <div class="import-actions"><span id="restoreBackupSelectionCount" class="hint-text">0 dipilih</span><div><button id="cancelRestoreBackup" class="outline-btn" type="button">Batal</button><button id="runRestoreBackup" class="primary-btn" type="button" disabled>Pulihkan Pilihan</button></div></div>
+            </div>
+          </div>
           <div id="importPanel" class="import-panel hidden admin-only">
             <div class="import-panel-heading"><div><b>Impor Data Siswa dari Excel</b><p>Gunakan file .xlsx atau .xls dengan kolom NIS/NISN, Nama, Kelas, dan Jenis Kelamin.</p></div><button id="downloadStudentTemplate" class="outline-btn" type="button">Unduh Template Excel</button></div>
             <label for="studentExcelFile">Pilih file Excel</label><input id="studentExcelFile" type="file" accept=".xlsx,.xls">
