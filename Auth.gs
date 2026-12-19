@@ -91,6 +91,9 @@ function login(username, password) {
   });
   updateUserLastLogin_(userId, now);
   logLogin_(name, true, 'success');
+  if (String(user.role) === 'ADMIN') {
+    logAudit_({id:userId, username:name, name:String(user.nama_lengkap)}, 'ADMIN_LOGIN', 'ADMIN', userId, name, 'Administrator berhasil login.');
+  }
   return {
     ok: true,
     token: token,
@@ -102,10 +105,23 @@ function login(username, password) {
 function logout(token) {
   const session = findSession_(token);
   if (session) {
+    try {
+      const actor = requireAuth_(token).user;
+      if (actor.role === 'ADMIN') logAudit_(actor, 'ADMIN_LOGOUT', 'ADMIN', actor.id, actor.username, 'Administrator melakukan logout.');
+    } catch (err) {
+      console.error('Gagal mencatat logout ADMIN: ' + err.message);
+    }
     const sh = sheet_('SESSIONS');
     sh.getRange(session.row, 6).setValue(true);
   }
   return { ok: true };
+}
+
+/** Mencatat setiap kali ADMIN membuka halaman Dashboard. */
+function logAdminDashboardAccess(token) {
+  const actor = requireRole_(token, ['ADMIN']);
+  logAudit_(actor, 'OPEN_ADMIN_DASHBOARD', 'ADMIN', actor.id, actor.username, 'Administrator membuka Dashboard.');
+  return {ok:true};
 }
 
 function getCurrentUser(token) {
