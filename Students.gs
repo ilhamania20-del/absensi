@@ -79,7 +79,7 @@ function listStudents(token, filters) {
 }
 
 function saveStudent(token, input) {
-  requireRole_(token, ['ADMIN']);
+  const actor = requireRole_(token, ['ADMIN']);
   const d = input || {};
   const id = String(d.student_id || '').trim();
   const nis = String(d.nis_nisn || '').trim();
@@ -104,15 +104,18 @@ function saveStudent(token, input) {
     sh.getRange(existing.row, 2, 1, 7).setValues([[
       nis, nama, kelas, gender, 'AKTIF', existing.created_at || now, now
     ]]);
+    logAudit_(actor, 'UPDATE_STUDENT', 'SISWA', id, nis, 'Memperbarui data siswa: ' + nama + ' (' + kelas + ').');
     return { ok: true, message: 'Data siswa berhasil diperbarui.' };
   }
 
-  sh.appendRow([Utilities.getUuid(), nis, nama, kelas, gender, 'AKTIF', now, now]);
+  const newStudentId = Utilities.getUuid();
+  sh.appendRow([newStudentId, nis, nama, kelas, gender, 'AKTIF', now, now]);
+  logAudit_(actor, 'CREATE_STUDENT', 'SISWA', newStudentId, nis, 'Menambahkan siswa: ' + nama + ' (' + kelas + ').');
   return { ok: true, message: 'Siswa berhasil ditambahkan.' };
 }
 
 function setStudentStatus(token, studentId, status) {
-  requireRole_(token, ['ADMIN']);
+  const actor = requireRole_(token, ['ADMIN']);
   const next = String(status || '').toUpperCase();
   if (!['AKTIF', 'NONAKTIF'].includes(next)) throw new Error('Status siswa tidak valid.');
   const rows = studentRows_();
@@ -121,6 +124,7 @@ function setStudentStatus(token, studentId, status) {
   const sh = studentSheet_();
   sh.getRange(s.row, 6).setValue(next);
   sh.getRange(s.row, 8).setValue(new Date());
+  logAudit_(actor, next === 'AKTIF' ? 'ACTIVATE_STUDENT' : 'DEACTIVATE_STUDENT', 'SISWA', s.student_id, s.nis_nisn, 'Mengubah status siswa ' + s.nama + ' (' + s.kelas + ') menjadi ' + next + '.');
   return { ok: true, message: 'Status siswa berhasil diperbarui.' };
 }
 
@@ -130,7 +134,7 @@ function setStudentStatus(token, studentId, status) {
  * Hanya ADMIN yang boleh menjalankan operasi permanen ini.
  */
 function deleteStudent(token, studentId) {
-  requireRole_(token, ['ADMIN']);
+  const actor = requireRole_(token, ['ADMIN']);
   const id = String(studentId || '').trim();
   if (!id) throw new Error('Identitas siswa tidak valid.');
 
@@ -148,6 +152,7 @@ function deleteStudent(token, studentId) {
 
     attendanceMatches.forEach(rowNumber => attendanceSheet.deleteRow(rowNumber));
     studentSheet_().deleteRow(student.row);
+    logAudit_(actor, 'DELETE_STUDENT', 'SISWA', student.student_id, student.nis_nisn, 'Menghapus siswa ' + student.nama + ' (' + student.kelas + ') beserta ' + attendanceMatches.length + ' catatan absensi.');
 
     return {
       ok: true,
@@ -174,7 +179,7 @@ function listStudentClasses(token) {
  * NIS/NISN yang sudah ada (aktif maupun nonaktif) dilewati, tidak ditimpa.
  */
 function importStudents(token, inputRows) {
-  requireRole_(token, ['ADMIN']);
+  const actor = requireRole_(token, ['ADMIN']);
   if (!Array.isArray(inputRows) || !inputRows.length) {
     throw new Error('Tidak ada baris data untuk diimpor.');
   }
@@ -221,6 +226,7 @@ function importStudents(token, inputRows) {
   if (accepted.length) {
     const startRow = sh.getLastRow() + 1;
     sh.getRange(startRow, 1, accepted.length, STUDENT_HEADERS.length).setValues(accepted);
+    logAudit_(actor, 'IMPORT_STUDENTS', 'SISWA', '', '', 'Impor siswa: ' + accepted.length + ' ditambahkan, ' + skipped + ' duplikat dilewati, ' + errors.length + ' baris tidak valid.');
   }
 
   return {
