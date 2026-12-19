@@ -12,6 +12,9 @@ function activatePage(pageId) {
   document.querySelectorAll('.page-section').forEach(x => x.classList.toggle('hidden', x.id !== pageId));
   document.querySelectorAll('.nav-item').forEach(x => x.classList.toggle('active', x.dataset.page === pageId));
   $('pageTitle').textContent = pageId === 'studentsPage' ? 'Data Siswa' : (pageId === 'attendancePage' ? 'Absensi Siswa' : (pageId === 'reportsPage' ? 'Rekapitulasi Kehadiran' : (pageId === 'usersPage' ? 'Manajemen Akun' : 'Dashboard')));
+  if (pageId === 'dashboardPage' && currentUser && currentUser.role === 'ADMIN' && sessionToken) {
+    callServer('logAdminDashboardAccess', sessionToken).catch(err => console.warn('Audit dashboard gagal:', err.message));
+  }
   if (pageId === 'studentsPage') loadStudents();
   if (pageId === 'attendancePage') prepareAttendance();
   if (pageId === 'reportsPage') prepareReports();
