@@ -336,7 +336,7 @@ function recordAttendanceEventWithPhoto(token, dateValue, classValue, studentId,
 
     if (!row) {
       const newRow = [
-        Utilities.getUuid(), tanggal, kelas, student.student_id, student.nis_nsn || student.nis_nisn,
+        Utilities.getUuid(), tanggal, kelas, student.student_id, student.nis_nisn,
         student.nama, 'HADIR', auth.username, now, now,
         type === 'IN' ? now : '', type === 'OUT' ? now : '',
         type === 'IN' ? auth.username : '', type === 'OUT' ? auth.username : '',
