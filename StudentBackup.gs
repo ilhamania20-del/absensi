@@ -123,7 +123,8 @@ function restoreStudentBackup(token, backup, selectedIds) {
     const now = new Date();
     const studentValues = chosen.map(s => [
       s.student_id, s.nis_nisn, s.nama, s.kelas, s.jenis_kelamin, s.status,
-      normalizeBackupDate_(s.created_at), normalizeBackupDate_(s.updated_at)
+      normalizeBackupDate_(s.created_at), normalizeBackupDate_(s.updated_at),
+      '', normalizeParentWhatsapp_(s.wa_ortu || '')
     ]);
     if (studentValues.length) {
       studentSheet.getRange(studentSheet.getLastRow()+1, 1, studentValues.length, STUDENT_HEADERS.length).setValues(studentValues);
