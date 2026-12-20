@@ -281,6 +281,101 @@ function recordAttendanceEvent(token, dateValue, classValue, studentId, eventTyp
   }
 }
 
+
+/**
+ * Mencatat absensi hanya setelah foto berhasil disimpan.
+ * Foto dan waktu absensi dibuat dalam satu proses server agar foto wajib.
+ */
+function recordAttendanceEventWithPhoto(token, dateValue, classValue, studentId, eventType, dataUrl) {
+  const auth = requireRole_(token, ['ADMIN', 'GURU']);
+  const tanggal = validateAttendanceDate_(dateValue);
+  const kelas = String(classValue || '').trim();
+  const id = String(studentId || '').trim();
+  const type = String(eventType || '').trim().toUpperCase();
+  if (!kelas || !id) throw new Error('Kelas atau identitas siswa tidak valid.');
+  if (!['IN', 'OUT'].includes(type)) throw new Error('Jenis absensi harus IN atau OUT.');
+  assertAttendanceClassAccess_(auth, kelas);
+
+  const match = String(dataUrl || '').match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+  if (!match) throw new Error('Foto wajib diambil sebelum absensi dapat dicatat.');
+  const mimeType = match[1];
+  const encoded = match[2];
+  if (encoded.length > 7 * 1024 * 1024) throw new Error('Ukuran foto terlalu besar. Ambil foto dengan resolusi lebih rendah.');
+
+  const tz = getDb_().getSpreadsheetTimeZone() || Session.getScriptTimeZone();
+  const now = new Date();
+  const serverDate = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
+  if (tanggal !== serverDate) throw new Error('Absen masuk/keluar hanya dapat digunakan untuk tanggal hari ini menurut waktu server.');
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  let createdFile = null;
+  try {
+    const student = studentRows_().find(s => s.student_id === id && s.status === 'AKTIF' && s.kelas === kelas);
+    if (!student) throw new Error('Siswa aktif tidak ditemukan pada kelas tersebut.');
+
+    const sh = attendanceSheet_();
+    let row = attendanceRows_().find(a => a.tanggal === tanggal && a.student_id === id);
+    if (row && row.kelas !== kelas) throw new Error('Data kelas siswa tidak sesuai dengan catatan absensi.');
+    if (row && row.status && row.status !== 'HADIR') {
+      throw new Error('Siswa tercatat berstatus ' + row.status + '. Ubah status menjadi HADIR terlebih dahulu.');
+    }
+    if (type === 'IN' && row && row.check_in_at) throw new Error('Absen masuk siswa ini sudah tercatat hari ini.');
+    if (type === 'OUT' && (!row || !row.check_in_at)) throw new Error('Absen keluar belum dapat dicatat sebelum absen masuk.');
+    if (type === 'OUT' && row.check_out_at) throw new Error('Absen keluar siswa ini sudah tercatat hari ini.');
+    const photoColumn = type === 'IN' ? 15 : 16;
+    if (row && (type === 'IN' ? row.check_in_photo_id : row.check_out_photo_id)) {
+      throw new Error('Foto untuk peristiwa ini sudah tersimpan.');
+    }
+
+    const bytes = Utilities.base64Decode(encoded);
+    const blob = Utilities.newBlob(bytes, mimeType,
+      'Bukti_' + tanggal + '_' + kelas + '_' + student.student_id + '_' + type + '.jpg');
+    createdFile = attendancePhotoFolder_().createFile(blob);
+    createdFile.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
+
+    if (!row) {
+      const newRow = [
+        Utilities.getUuid(), tanggal, kelas, student.student_id, student.nis_nsn || student.nis_nisn,
+        student.nama, 'HADIR', auth.username, now, now,
+        type === 'IN' ? now : '', type === 'OUT' ? now : '',
+        type === 'IN' ? auth.username : '', type === 'OUT' ? auth.username : '',
+        type === 'IN' ? createdFile.getId() : '', type === 'OUT' ? createdFile.getId() : ''
+      ];
+      sh.appendRow(newRow);
+    } else {
+      const values = [
+        type === 'IN' ? now : row.check_in_at,
+        type === 'OUT' ? now : row.check_out_at,
+        type === 'IN' ? auth.username : row.check_in_by,
+        type === 'OUT' ? auth.username : row.check_out_by,
+        type === 'IN' ? createdFile.getId() : row.check_in_photo_id,
+        type === 'OUT' ? createdFile.getId() : row.check_out_photo_id
+      ];
+      sh.getRange(row.row, 11, 1, 6).setValues([values]);
+      sh.getRange(row.row, 7).setValue('HADIR');
+      sh.getRange(row.row, 8).setValue(auth.username);
+      sh.getRange(row.row, 10).setValue(now);
+    }
+
+    return {
+      ok: true,
+      eventType: type,
+      timestamp: now.toISOString(),
+      message: type === 'IN'
+        ? 'Foto tersimpan dan absen masuk berhasil dicatat.'
+        : 'Foto tersimpan dan absen keluar berhasil dicatat.'
+    };
+  } catch (err) {
+    if (createdFile) {
+      try { createdFile.setTrashed(true); } catch (cleanupError) {}
+    }
+    throw err;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 /**
  * Koreksi waktu masuk/keluar dengan alasan wajib.
  * Catatan sebelumnya disalin ke ATTENDANCE_CHANGE_LOG dan tidak ditimpa jejaknya.
