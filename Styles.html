@@ -70,4 +70,13 @@ label{display:block;font-size:12px;font-weight:750;color:#34445e;margin:15px 0 7
 /* Checkbox pemilihan pada pratinjau pemulihan backup */
 #restoreBackupPreviewWrap input[type="checkbox"], #restoreBackupSelectAll { width:18px; height:18px; min-width:18px; padding:0; margin:0 auto; display:inline-block; vertical-align:middle; accent-color:#2563eb; cursor:pointer; }
 #restoreBackupPreviewWrap th:first-child, #restoreBackupPreviewWrap td:first-child { width:44px; min-width:44px; text-align:center; }
+
+/* Tampilan waktu dan tombol absensi masuk/keluar */
+.attendance-time{font-weight:700;color:#1d3557;margin:0 0 7px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.attendance-event-btn{white-space:nowrap;min-width:112px;padding:8px 10px;font-size:11px;margin:2px 3px 2px 0}
+.attendance-event-btn:disabled{opacity:.55;cursor:not-allowed}
+.attendance-table th:nth-child(5),.attendance-table td:nth-child(5),
+.attendance-table th:nth-child(6),.attendance-table td:nth-child(6){min-width:145px}
+@media(max-width:640px){.attendance-event-btn{min-width:105px;padding:8px;font-size:10px}.attendance-table th:nth-child(5),.attendance-table td:nth-child(5),.attendance-table th:nth-child(6),.attendance-table td:nth-child(6){min-width:135px}}
+
 </style>
