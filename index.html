@@ -228,6 +228,21 @@
       <div class="modal-actions"><button id="deleteAttendancePhotoButton" class="outline-btn danger-btn hidden" type="button">Hapus Foto</button><button class="outline-btn" type="button" data-close-attendance-photo>Tutup</button></div>
     </div>
   </div>
+  <div id="attendanceWebcamModal" class="modal hidden">
+    <div class="modal-backdrop" data-close-attendance-webcam></div>
+    <div class="modal-card attendance-webcam-modal-card">
+      <div class="modal-heading"><div><h3>Kamera Foto Absensi</h3><p class="hint-text">Arahkan kamera ke siswa, lalu ambil foto.</p></div><button class="icon-button" type="button" data-close-attendance-webcam>×</button></div>
+      <p id="attendanceWebcamMessage" class="inline-message" role="status"></p>
+      <video id="attendanceWebcamVideo" class="attendance-webcam-preview" autoplay playsinline muted></video>
+      <img id="attendanceWebcamPreview" class="attendance-webcam-preview hidden" alt="Pratinjau foto absensi">
+      <div class="modal-actions">
+        <button id="captureAttendanceWebcamButton" class="primary-btn" type="button">Ambil Foto</button>
+        <button id="retakeAttendanceWebcamButton" class="outline-btn hidden" type="button">Ambil Ulang</button>
+        <button id="useAttendanceWebcamPhotoButton" class="primary-btn hidden" type="button">Gunakan Foto</button>
+        <button class="outline-btn" type="button" data-close-attendance-webcam>Batal</button>
+      </div>
+    </div>
+  </div>
   <div id="studentHistoryModal" class="modal hidden">
     <div class="modal-backdrop" data-close-history></div>
     <div class="modal-card history-modal-card">
