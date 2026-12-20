@@ -1243,24 +1243,37 @@ async function commitAttendanceWithPhoto(dataUrl) {
 
 window.addEventListener('message', async event => {
   if (event.origin !== 'https://ilhamania20-del.github.io') return;
-  if (!attendanceCameraPopup || event.source !== attendanceCameraPopup) return;
+  const popup = attendanceCameraPopup;
+  const nonce = attendancePhotoNonce;
+  if (!popup || event.source !== popup) return;
   const data = event.data;
-  if (!data || data.type !== 'ABSENSI_PHOTO_CAPTURED' || data.nonce !== attendancePhotoNonce) return;
+  if (!data || data.type !== 'ABSENSI_PHOTO_CAPTURED' || data.nonce !== nonce) return;
   try {
     showMessage($('attendanceMessage'), 'Menyimpan foto dan mencatat absensi...');
-    await commitAttendanceWithPhoto(data.dataUrl);
-    attendanceCameraPopup.postMessage({
+    const result = await callServer(
+      'recordAttendanceEventWithPhoto',
+      sessionToken,
+      pendingPhotoDate,
+      pendingPhotoClass,
+      pendingPhotoStudentId,
+      pendingPhotoEventType,
+      data.dataUrl
+    );
+    popup.postMessage({
       type: 'ABSENSI_PHOTO_RESULT',
-      nonce: data.nonce,
+      nonce,
       ok: true,
-      message: 'Foto dan absensi berhasil disimpan.'
+      message: result.message || 'Foto dan absensi berhasil disimpan.'
     }, 'https://ilhamania20-del.github.io');
+    clearPendingAttendancePhoto();
+    showMessage($('attendanceMessage'), result.message || 'Foto dan absensi berhasil disimpan.', true);
+    await loadAttendance();
   } catch (err) {
     showMessage($('attendanceMessage'), err.message);
     try {
-      attendanceCameraPopup.postMessage({
+      popup.postMessage({
         type: 'ABSENSI_PHOTO_RESULT',
-        nonce: data.nonce,
+        nonce,
         ok: false,
         message: err.message
       }, 'https://ilhamania20-del.github.io');
