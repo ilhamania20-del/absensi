@@ -69,6 +69,33 @@ document.querySelectorAll('[data-go]').forEach(btn => btn.addEventListener('clic
 $('addStudentButton').addEventListener('click', () => openStudentModal());
 $('refreshStudents').addEventListener('click', loadStudents);
 
+$('resetLegacyDataButton').addEventListener('click', async () => {
+  if (!currentUser || currentUser.role !== 'ADMIN') return;
+  const first = confirm(
+    'PERINGATAN: Tindakan ini menghapus permanen seluruh data siswa, riwayat absensi, log koreksi absensi, dan memindahkan foto bukti/foto profil lama ke Sampah Google Drive. Akun pengguna, sesi, riwayat login, Audit Log, dan pengaturan dipertahankan. Lanjutkan?'
+  );
+  if (!first) return;
+  const typed = prompt('Untuk konfirmasi, ketik persis: HAPUS DATA LAMA');
+  if (typed !== 'HAPUS DATA LAMA') {
+    showMessage($('studentMessage'), 'Konfirmasi tidak cocok. Tidak ada data yang dihapus.');
+    return;
+  }
+  const button = $('resetLegacyDataButton');
+  button.disabled = true;
+  button.textContent = 'Mengosongkan...';
+  try {
+    const result = await callServer('permanentlyResetLegacyStudentAttendance', sessionToken, typed);
+    showMessage($('studentMessage'), result.message, true);
+    await loadStudents();
+    await refreshDashboard();
+  } catch (err) {
+    showMessage($('studentMessage'), err.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Kosongkan Data Lama';
+  }
+});
+
 $('exportStudentBackupButton').addEventListener('click', async () => {
   if (!sessionToken || !currentUser || currentUser.role !== 'ADMIN') return;
   if (typeof XLSX === 'undefined') {
