@@ -32,6 +32,7 @@
         <button class="nav-item active" data-page="dashboardPage">▦ <span>Dashboard</span></button>
         <button class="nav-item" data-page="studentsPage">♙ <span>Data Siswa</span></button>
         <button class="nav-item" data-page="attendancePage">✓ <span>Absensi</span></button>
+        <button class="nav-item" data-page="photoFolderPage">▣ <span>Folder Foto</span></button>
         <button class="nav-item" data-page="reportsPage">▤ <span>Rekapitulasi</span></button>
         <button class="nav-item admin-only" data-page="usersPage">♧ <span>Manajemen Akun</span></button>
       </nav>
@@ -93,6 +94,24 @@
       </section>
       </section>
 
+
+      <section id="photoFolderPage" class="page-section hidden">
+        <div class="content-card">
+          <div class="card-heading"><div><h3>Folder Foto Absensi</h3><p>Foto bukti absen masuk dan keluar. Akses foto mengikuti kelas yang ditugaskan pada akun guru.</p></div></div>
+          <div class="photo-folder-filters">
+            <div><label for="photoFilterYear">Tahun</label><input id="photoFilterYear" type="number" min="2000" max="2100" placeholder="Contoh: 2026"></div>
+            <div><label for="photoFilterMonth">Bulan</label><select id="photoFilterMonth"><option value="">Semua bulan</option><option value="01">Januari</option><option value="02">Februari</option><option value="03">Maret</option><option value="04">April</option><option value="05">Mei</option><option value="06">Juni</option><option value="07">Juli</option><option value="08">Agustus</option><option value="09">September</option><option value="10">Oktober</option><option value="11">November</option><option value="12">Desember</option></select></div>
+            <div><label for="photoFilterDate">Tanggal</label><input id="photoFilterDate" type="date"></div>
+            <div><label for="photoFilterClass">Kelas</label><select id="photoFilterClass"><option value="">Semua kelas yang dapat diakses</option></select></div>
+            <div><label for="photoFilterStudent">Nama / NIS/NISN</label><input id="photoFilterStudent" type="search" placeholder="Cari siswa..."></div>
+            <button id="filterAttendancePhotosButton" class="primary-btn" type="button">Terapkan Filter</button>
+            <button id="resetAttendancePhotosButton" class="outline-btn" type="button">Reset</button>
+          </div>
+          <div id="attendancePhotosMessage" class="inline-message" role="status"></div>
+          <div class="photo-folder-summary" id="attendancePhotosCount">Belum memuat foto.</div>
+          <div id="attendancePhotoGallery" class="photo-gallery"><p class="empty">Pilih filter, lalu tekan Terapkan Filter.</p></div>
+        </div>
+      </section>
 
       <section id="reportsPage" class="page-section hidden">
         <div class="content-card">
