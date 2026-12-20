@@ -430,15 +430,15 @@ function studentProfilePhotoFolder_() {
 function normalizeParentWhatsapp_(value) {
   const raw = String(value == null ? '' : value).trim();
   if (!raw) return '';
-  const digits = raw.replace(/[\\s()+.-]/g, '');
-  if (!/^\\d{8,15}$/.test(digits)) return '';
+  const digits = raw.replace(/[\s()+.-]/g, '');
+  if (!/^\d{8,15}$/.test(digits)) return '';
   if (digits.startsWith('0')) return '62' + digits.slice(1);
   return digits;
 }
 
 function saveStudentProfilePhoto_(dataUrl, nis, nama) {
   const value = String(dataUrl || '');
-  const match = value.match(/^data:image\\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=]+)$/i);
+  const match = value.match(/^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=]+)$/i);
   if (!match) throw new Error('Foto profil harus berupa JPG, PNG, atau WebP.');
   const bytes = Utilities.base64Decode(match[2]);
   if (!bytes.length || bytes.length > 3 * 1024 * 1024) {
@@ -471,7 +471,66 @@ function getStudentProfilePhoto(token, studentId) {
   const file = DriveApp.getFileById(student.profile_photo_id);
   const blob = file.getBlob();
   const mime = blob.getContentType();
-  if (!/^image\\/(jpeg|png|webp)$/i.test(mime)) throw new Error('Format foto profil tidak didukung.');
+  if (!/^image\/(jpeg|png|webp)$/i.test(mime)) throw new Error('Format foto profil tidak didukung.');
   const encoded = Utilities.base64Encode(blob.getBytes());
   return {ok:true, dataUrl:'data:' + mime + ';base64,' + encoded};
+}
+
+
+/**
+ * Mengosongkan seluruh data siswa dan riwayat absensi lama.
+ * Mempertahankan USERS, SESSIONS, LOGIN_LOG, AUDIT_LOG, serta pengaturan.
+ * Memindahkan seluruh foto bukti/profil ke Sampah Google Drive.
+ */
+function permanentlyResetLegacyStudentAttendance(token, confirmation) {
+  const actor = requireRole_(token, ['ADMIN']);
+  if (String(confirmation || '') !== 'HAPUS DATA LAMA') {
+    throw new Error('Konfirmasi tidak cocok. Penghapusan dibatalkan.');
+  }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const targets = [
+      {name:STUDENT_SHEET_NAME, sheet:studentSheet_()},
+      {name:STUDENT_TRASH_SHEET, sheet:studentTrashSheet_()},
+      {name:ATTENDANCE_SHEET_NAME, sheet:attendanceSheet_()},
+      {name:ATTENDANCE_CHANGE_SHEET, sheet:attendanceChangeSheet_()}
+    ];
+    const counts = {};
+    targets.forEach(item => {
+      const lastRow = item.sheet.getLastRow();
+      counts[item.name] = Math.max(0, lastRow - 1);
+      if (lastRow > 1) {
+        item.sheet.getRange(2, 1, lastRow - 1, item.sheet.getMaxColumns()).clearContent();
+      }
+    });
+
+    const photoCounts = {attendance:0, profile:0};
+    const props = PropertiesService.getScriptProperties();
+    [
+      {key:'ATTENDANCE_PHOTO_FOLDER_ID', type:'attendance'},
+      {key:STUDENT_PROFILE_FOLDER_PROPERTY, type:'profile'}
+    ].forEach(item => {
+      const folderId = props.getProperty(item.key);
+      if (!folderId) return;
+      const folder = DriveApp.getFolderById(folderId);
+      const files = folder.getFiles();
+      while (files.hasNext()) {
+        const file = files.next();
+        if (!file.isTrashed()) {
+          file.setTrashed(true);
+          photoCounts[item.type]++;
+        }
+      }
+    });
+
+    logAudit_(actor, 'RESET_LEGACY_STUDENT_ATTENDANCE', 'DATABASE', '', '',
+      'Pengosongan permanen data siswa, sampah siswa, riwayat absensi, log koreksi absensi, foto bukti, dan foto profil. Akun pengguna, sesi, riwayat login, Audit Log, serta pengaturan dipertahankan.');
+    return {
+      ok:true, sheets:counts, photos:photoCounts,
+      message:'Data siswa dan riwayat absensi lama berhasil dikosongkan. Akun pengguna, sesi, riwayat login, Audit Log, dan pengaturan tetap dipertahankan.'
+    };
+  } finally {
+    lock.releaseLock();
+  }
 }
