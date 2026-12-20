@@ -1172,136 +1172,101 @@ function renderAttendance() {
   $('attendanceCount').textContent = attendanceCache.length + ' siswa';
   $('saveAttendanceButton').disabled = attendanceCache.length === 0;
 }
-let pendingPhotoAttendanceId = '';
+let pendingPhotoStudentId = '';
+let pendingPhotoDate = '';
+let pendingPhotoClass = '';
 let pendingPhotoEventType = '';
 let viewingPhotoAttendanceId = '';
 let viewingPhotoEventType = '';
+let attendanceCameraPopup = null;
+let attendancePhotoNonce = '';
 
-function openAttendancePhotoPicker(attendanceId, eventType) {
-  pendingPhotoAttendanceId = attendanceId;
+function openAttendancePhotoPicker(studentId, eventType) {
+  pendingPhotoStudentId = studentId;
+  pendingPhotoDate = $('attendanceDate').value;
+  pendingPhotoClass = $('attendanceClass').value;
   pendingPhotoEventType = eventType;
+  if (!confirm('Ambil foto siswa untuk ' + (eventType === 'IN' ? 'absen masuk' : 'absen keluar') + '? Pastikan pengambilan foto sesuai kebijakan sekolah.')) {
+    clearPendingAttendancePhoto();
+    return;
+  }
+
   const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
-  if (!isMobileDevice && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-    openAttendanceWebcam();
+  if (isMobileDevice) {
+    $('attendancePhotoInput').value = '';
+    $('attendancePhotoInput').click();
     return;
   }
-  $('attendancePhotoInput').value = '';
-  $('attendancePhotoInput').click();
-}
 
-let attendanceCameraStream = null;
-let capturedAttendancePhotoDataUrl = '';
-
-async function openAttendanceWebcam() {
-  const modal = $('attendanceWebcamModal');
-  const video = $('attendanceWebcamVideo');
-  const preview = $('attendanceWebcamPreview');
-  const message = $('attendanceWebcamMessage');
-  capturedAttendancePhotoDataUrl = '';
-  preview.classList.add('hidden');
-  video.classList.remove('hidden');
-  $('captureAttendanceWebcamButton').classList.remove('hidden');
-  $('retakeAttendanceWebcamButton').classList.add('hidden');
-  $('useAttendanceWebcamPhotoButton').classList.add('hidden');
-  message.textContent = 'Meminta izin kamera laptop...';
-  modal.classList.remove('hidden');
-  try {
-    attendanceCameraStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } },
-      audio: false
-    });
-    video.srcObject = attendanceCameraStream;
-    await video.play();
-    message.textContent = 'Posisikan siswa di depan kamera, lalu klik Ambil Foto.';
-  } catch (err) {
-    stopAttendanceWebcam();
-    modal.classList.add('hidden');
-    const detail = err && err.name === 'NotAllowedError'
-      ? 'Izin kamera ditolak. Izinkan kamera untuk situs aplikasi ini melalui pengaturan browser.'
-      : err && err.name === 'NotFoundError'
-        ? 'Kamera laptop tidak ditemukan. Periksa apakah webcam tersedia dan tidak sedang digunakan aplikasi lain.'
-        : 'Kamera tidak dapat dibuka. Pastikan aplikasi dibuka melalui HTTPS dan izin kamera diaktifkan.';
-    showMessage($('attendanceMessage'), detail);
-  }
-}
-
-function stopAttendanceWebcam() {
-  if (attendanceCameraStream) {
-    attendanceCameraStream.getTracks().forEach(track => track.stop());
-    attendanceCameraStream = null;
-  }
-  const video = $('attendanceWebcamVideo');
-  if (video) video.srcObject = null;
-}
-
-function closeAttendanceWebcam() {
-  stopAttendanceWebcam();
-  capturedAttendancePhotoDataUrl = '';
-  $('attendanceWebcamModal').classList.add('hidden');
-}
-
-$('captureAttendanceWebcamButton').addEventListener('click', () => {
-  const video = $('attendanceWebcamVideo');
-  if (!video.videoWidth || !video.videoHeight) {
-    $('attendanceWebcamMessage').textContent = 'Kamera belum siap. Tunggu sebentar lalu coba lagi.';
+  attendancePhotoNonce = (window.crypto && crypto.randomUUID)
+    ? crypto.randomUUID()
+    : String(Date.now()) + '-' + Math.random().toString(36).slice(2);
+  const cameraUrl = 'https://ilhamania20-del.github.io/absensi/camera.html'
+    + '?nonce=' + encodeURIComponent(attendancePhotoNonce)
+    + '&parentOrigin=' + encodeURIComponent(window.location.origin);
+  attendanceCameraPopup = window.open(cameraUrl, 'AbsensiCamera', 'popup,width=900,height=760');
+  if (!attendanceCameraPopup) {
+    showMessage($('attendanceMessage'), 'Jendela kamera diblokir browser. Izinkan pop-up untuk aplikasi absensi lalu coba lagi.');
+    clearPendingAttendancePhoto();
     return;
   }
-  const maxSide = 1600;
-  const scale = Math.min(1, maxSide / Math.max(video.videoWidth, video.videoHeight));
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
-  canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
-  canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
-  capturedAttendancePhotoDataUrl = canvas.toDataURL('image/jpeg', 0.78);
-  $('attendanceWebcamPreview').src = capturedAttendancePhotoDataUrl;
-  $('attendanceWebcamPreview').classList.remove('hidden');
-  video.classList.add('hidden');
-  $('captureAttendanceWebcamButton').classList.add('hidden');
-  $('retakeAttendanceWebcamButton').classList.remove('hidden');
-  $('useAttendanceWebcamPhotoButton').classList.remove('hidden');
-  $('attendanceWebcamMessage').textContent = 'Periksa hasil foto. Pilih Gunakan Foto atau Ambil Ulang.';
-});
+  showMessage($('attendanceMessage'), 'Halaman kamera terbuka. Ambil foto, lalu pilih Gunakan Foto.');
+}
 
-$('retakeAttendanceWebcamButton').addEventListener('click', () => {
-  capturedAttendancePhotoDataUrl = '';
-  $('attendanceWebcamPreview').classList.add('hidden');
-  $('attendanceWebcamVideo').classList.remove('hidden');
-  $('captureAttendanceWebcamButton').classList.remove('hidden');
-  $('retakeAttendanceWebcamButton').classList.add('hidden');
-  $('useAttendanceWebcamPhotoButton').classList.add('hidden');
-  $('attendanceWebcamMessage').textContent = 'Silakan ambil foto kembali.';
-});
-
-async function uploadAttendancePhotoDataUrl(dataUrl) {
-  if (!pendingPhotoAttendanceId || !pendingPhotoEventType) throw new Error('Data absensi foto tidak ditemukan. Silakan ulangi.');
-  if (!confirm('Simpan foto bukti absensi ini ke folder Drive sekolah? Pastikan foto siswa diambil sesuai kebijakan sekolah.')) return;
-  showMessage($('attendanceMessage'), 'Mengunggah foto bukti...');
-  await callServer('saveAttendanceEventPhoto', sessionToken, pendingPhotoAttendanceId, pendingPhotoEventType, dataUrl);
-  showMessage($('attendanceMessage'), 'Foto bukti berhasil disimpan.', true);
-  closeAttendanceWebcam();
-  pendingPhotoAttendanceId = '';
+function clearPendingAttendancePhoto() {
+  pendingPhotoStudentId = '';
+  pendingPhotoDate = '';
+  pendingPhotoClass = '';
   pendingPhotoEventType = '';
+  attendancePhotoNonce = '';
+  attendanceCameraPopup = null;
+}
+
+async function commitAttendanceWithPhoto(dataUrl) {
+  if (!pendingPhotoStudentId || !pendingPhotoEventType || !pendingPhotoDate || !pendingPhotoClass) {
+    throw new Error('Data absensi tidak lengkap. Silakan ulangi dari daftar siswa.');
+  }
+  const result = await callServer(
+    'recordAttendanceEventWithPhoto',
+    sessionToken,
+    pendingPhotoDate,
+    pendingPhotoClass,
+    pendingPhotoStudentId,
+    pendingPhotoEventType,
+    dataUrl
+  );
+  showMessage($('attendanceMessage'), result.message || 'Foto dan absensi berhasil disimpan.', true);
+  clearPendingAttendancePhoto();
   await loadAttendance();
+  return result;
 }
 
-$('useAttendanceWebcamPhotoButton').addEventListener('click', async () => {
-  if (!capturedAttendancePhotoDataUrl) return;
-  const button = $('useAttendanceWebcamPhotoButton');
-  button.disabled = true;
+window.addEventListener('message', async event => {
+  if (event.origin !== 'https://ilhamania20-del.github.io') return;
+  if (!attendanceCameraPopup || event.source !== attendanceCameraPopup) return;
+  const data = event.data;
+  if (!data || data.type !== 'ABSENSI_PHOTO_CAPTURED' || data.nonce !== attendancePhotoNonce) return;
   try {
-    await uploadAttendancePhotoDataUrl(capturedAttendancePhotoDataUrl);
+    showMessage($('attendanceMessage'), 'Menyimpan foto dan mencatat absensi...');
+    await commitAttendanceWithPhoto(data.dataUrl);
+    attendanceCameraPopup.postMessage({
+      type: 'ABSENSI_PHOTO_RESULT',
+      nonce: data.nonce,
+      ok: true,
+      message: 'Foto dan absensi berhasil disimpan.'
+    }, 'https://ilhamania20-del.github.io');
   } catch (err) {
-    $('attendanceWebcamMessage').textContent = err.message;
-  } finally {
-    button.disabled = false;
+    showMessage($('attendanceMessage'), err.message);
+    try {
+      attendanceCameraPopup.postMessage({
+        type: 'ABSENSI_PHOTO_RESULT',
+        nonce: data.nonce,
+        ok: false,
+        message: err.message
+      }, 'https://ilhamania20-del.github.io');
+    } catch (postError) {}
   }
 });
-
-document.querySelectorAll('[data-close-attendance-webcam]').forEach(el => el.addEventListener('click', () => {
-  closeAttendanceWebcam();
-  pendingPhotoAttendanceId = '';
-  pendingPhotoEventType = '';
-}));
 
 function resizeAttendancePhoto(file) {
   return new Promise((resolve, reject) => {
@@ -1327,20 +1292,20 @@ function resizeAttendancePhoto(file) {
 
 $('attendancePhotoInput').addEventListener('change', async () => {
   const file = $('attendancePhotoInput').files && $('attendancePhotoInput').files[0];
-  if (!file || !pendingPhotoAttendanceId || !pendingPhotoEventType) return;
+  if (!file || !pendingPhotoStudentId || !pendingPhotoEventType) return;
   if (!file.type.startsWith('image/')) {
-    showMessage($('attendanceMessage'), 'Pilih berkas foto yang valid.');
+    showMessage($('attendanceMessage'), 'Pilih foto yang valid.');
+    clearPendingAttendancePhoto();
     return;
   }
   try {
-    showMessage($('attendanceMessage'), 'Menyiapkan foto...');
+    showMessage($('attendanceMessage'), 'Menyiapkan foto dari kamera/perangkat...');
     const dataUrl = await resizeAttendancePhoto(file);
-    await uploadAttendancePhotoDataUrl(dataUrl);
+    await commitAttendanceWithPhoto(dataUrl);
   } catch (err) {
     showMessage($('attendanceMessage'), err.message);
+    clearPendingAttendancePhoto();
   } finally {
-    pendingPhotoAttendanceId = '';
-    pendingPhotoEventType = '';
     $('attendancePhotoInput').value = '';
   }
 });
@@ -1386,7 +1351,9 @@ $('deleteAttendancePhotoButton').addEventListener('click', async () => {
 $('attendanceTableBody').addEventListener('click', async event => {
   const capturePhotoButton = event.target.closest('.attendance-photo-capture-btn');
   if (capturePhotoButton) {
-    openAttendancePhotoPicker(capturePhotoButton.dataset.attendanceId, capturePhotoButton.dataset.event);
+    const record = attendanceCache.find(s => s.attendance_id === capturePhotoButton.dataset.attendanceId);
+    if (!record) return;
+    openAttendancePhotoPicker(record.student_id, capturePhotoButton.dataset.event);
     return;
   }
   const viewPhotoButton = event.target.closest('.attendance-photo-view-btn');
@@ -1436,18 +1403,9 @@ $('attendanceTableBody').addEventListener('click', async event => {
   const studentId = button.dataset.studentId;
   const student = attendanceCache.find(s => s.student_id === studentId);
   if (!student) return;
-  const actionLabel = eventType === 'IN' ? 'absen masuk' : 'absen keluar';
-  if (!confirm('Catat ' + actionLabel + ' untuk ' + student.nama + ' sekarang? Waktu akan diambil otomatis oleh sistem.')) return;
   button.disabled = true;
-  showMessage($('attendanceMessage'), 'Mencatat ' + actionLabel + '...');
-  try {
-    const result = await callServer('recordAttendanceEvent', sessionToken, $('attendanceDate').value, $('attendanceClass').value, studentId, eventType);
-    showMessage($('attendanceMessage'), result.message || 'Waktu absensi berhasil dicatat.', true);
-    await loadAttendance();
-  } catch (err) {
-    showMessage($('attendanceMessage'), err.message);
-    button.disabled = false;
-  }
+  openAttendancePhotoPicker(studentId, eventType);
+  button.disabled = false;
 });
 async function loadAttendanceCorrections() {
   if (!sessionToken || !currentUser || currentUser.role !== 'ADMIN') return;
