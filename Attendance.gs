@@ -138,7 +138,10 @@ function getAttendanceData(token, dateValue, classValue) {
       student_id: s.student_id,
       nis_nisn: s.nis_nisn,
       nama: s.nama,
-      status: byStudent[s.student_id] ? byStudent[s.student_id].status : ''
+      status: byStudent[s.student_id] ? byStudent[s.student_id].status : '',
+      attendance_id: byStudent[s.student_id] ? byStudent[s.student_id].attendance_id : '',
+      check_in_at: byStudent[s.student_id] ? getAttendanceTimeText_(byStudent[s.student_id].check_in_at) : '',
+      check_out_at: byStudent[s.student_id] ? getAttendanceTimeText_(byStudent[s.student_id].check_out_at) : ''
     })),
     savedCount: existing.length
   };
@@ -243,7 +246,7 @@ function recordAttendanceEvent(token, dateValue, classValue, studentId, eventTyp
     let row = attendanceRows_().find(a => a.tanggal === tanggal && a.student_id === id);
     if (!row) {
       const newRow = [
-        Utilities.getUuid(), tanggal, kelas, student.student_id, student.nis_nsn || student.nis_nisn,
+        Utilities.getUuid(), tanggal, kelas, student.student_id, student.nis_nisn,
         student.nama, 'HADIR', auth.username, now, now,
         '', '', '', '', '', ''
       ];
