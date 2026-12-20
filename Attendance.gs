@@ -253,6 +253,9 @@ function recordAttendanceEvent(token, dateValue, classValue, studentId, eventTyp
       sh.appendRow(newRow);
       row = attendanceRows_().find(a => a.tanggal === tanggal && a.student_id === id);
     }
+    if (row.status && row.status !== 'HADIR') {
+      throw new Error('Siswa tercatat berstatus ' + row.status + '. Ubah status menjadi HADIR terlebih dahulu sebelum mencatat waktu masuk/keluar.');
+    }
     const timeColumn = type === 'IN' ? 11 : 12;
     const byColumn = type === 'IN' ? 13 : 14;
     const existingTime = sh.getRange(row.row, timeColumn).getValue();
@@ -305,6 +308,16 @@ function correctAttendanceTime(token, attendanceId, eventType, newTime, reason) 
     const tz = getDb_().getSpreadsheetTimeZone() || Session.getScriptTimeZone();
     const corrected = Utilities.parseDate(row.tanggal + ' ' + timeText, tz, 'yyyy-MM-dd HH:mm');
     if (!(corrected instanceof Date) || isNaN(corrected.getTime())) throw new Error('Waktu koreksi tidak valid.');
+    const otherValue = type === 'IN' ? row.check_out_at : row.check_in_at;
+    if (otherValue) {
+      const otherDate = otherValue instanceof Date ? otherValue : new Date(otherValue);
+      if (type === 'IN' && corrected.getTime() >= otherDate.getTime()) {
+        throw new Error('Waktu masuk harus lebih awal daripada waktu keluar.');
+      }
+      if (type === 'OUT' && corrected.getTime() <= otherDate.getTime()) {
+        throw new Error('Waktu keluar harus lebih akhir daripada waktu masuk.');
+      }
+    }
 
     const log = attendanceChangeSheet_();
     const oldIso = oldValue instanceof Date ? oldValue.toISOString() : String(oldValue);
