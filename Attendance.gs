@@ -391,3 +391,42 @@ function getAttendanceSummary(token, dateValue) {
   });
   return { ok: true, tanggal: tanggal, summary: summary };
 }
+
+/**
+ * Menampilkan riwayat koreksi waktu absensi.
+ * Hanya ADMIN yang dapat melihat seluruh riwayat.
+ */
+function listAttendanceCorrections(token) {
+  requireRole_(token, ['ADMIN']);
+  const sh = attendanceChangeSheet_();
+  const values = sh.getDataRange().getValues();
+  if (values.length < 2) return {ok:true, corrections:[]};
+
+  const tz = getDb_().getSpreadsheetTimeZone() || Session.getScriptTimeZone();
+  const attendanceById = {};
+  attendanceRows_().forEach(a => { attendanceById[a.attendance_id] = a; });
+
+  const corrections = values.slice(1).map(r => {
+    const oldDate = r[6] instanceof Date ? r[6] : new Date(r[6]);
+    const newDate = r[7] instanceof Date ? r[7] : new Date(r[7]);
+    const createdDate = r[11] instanceof Date ? r[11] : new Date(r[11]);
+    const attendance = attendanceById[String(r[1] || '').trim()];
+    return {
+      change_id: String(r[0] || ''),
+      tanggal: String(r[2] || ''),
+      kelas: String(r[3] || ''),
+      student_id: String(r[4] || ''),
+      nama: attendance ? attendance.nama : '(data siswa tidak tersedia)',
+      event_type: String(r[5] || ''),
+      old_time: isNaN(oldDate.getTime()) ? String(r[6] || '') : Utilities.formatDate(oldDate, tz, 'HH:mm:ss'),
+      new_time: isNaN(newDate.getTime()) ? String(r[7] || '') : Utilities.formatDate(newDate, tz, 'HH:mm:ss'),
+      reason: String(r[8] || ''),
+      actor_username: String(r[9] || ''),
+      actor_name: String(r[10] || ''),
+      corrected_at: isNaN(createdDate.getTime()) ? '' : Utilities.formatDate(createdDate, tz, 'dd-MM-yyyy HH:mm:ss')
+    };
+  }).reverse().slice(0, 500);
+
+  return {ok:true, corrections:corrections};
+}
+
