@@ -89,3 +89,19 @@ label{display:block;font-size:12px;font-weight:750;color:#34445e;margin:15px 0 7
 .attendance-webcam-preview{display:block;width:100%;max-height:65vh;min-height:220px;object-fit:contain;background:#111;border-radius:10px;margin:12px auto}
 #attendanceWebcamVideo{transform:scaleX(-1)}
 </style>
+
+/* Folder Foto Absensi */
+.photo-folder-filters{display:grid;grid-template-columns:repeat(3,minmax(130px,1fr));gap:10px;align-items:end;margin:8px 0 16px}
+.photo-folder-filters label{margin-top:0}
+.photo-folder-filters button{min-height:42px}
+.photo-folder-summary{font-size:12px;color:#64748b;margin:10px 0}
+.photo-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
+.photo-gallery-card{display:grid;grid-template-columns:88px 1fr;gap:12px;border:1px solid #e6ebf2;border-radius:12px;padding:12px;background:#fff}
+.photo-gallery-placeholder{height:88px;border-radius:9px;background:#eef4ff;color:#3970c8;display:grid;place-items:center;font-size:32px}
+.photo-gallery-info{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0}
+.photo-gallery-info b{font-size:13px;color:#1d2d46}
+.photo-gallery-info span{font-size:11px;color:#718096;overflow-wrap:anywhere}
+.photo-gallery-info .photo-event-label{font-weight:750;color:#2563eb}
+.photo-gallery-view-btn{margin-top:4px}
+@media(max-width:760px){.photo-folder-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.photo-folder-filters{grid-template-columns:1fr}.photo-gallery{grid-template-columns:1fr}}
