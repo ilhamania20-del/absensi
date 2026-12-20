@@ -291,7 +291,7 @@ function correctAttendanceTime(token, attendanceId, eventType, newTime, reason) 
   const note = String(reason || '').trim();
   if (!id) throw new Error('Identitas catatan absensi tidak valid.');
   if (!['IN', 'OUT'].includes(type)) throw new Error('Jenis waktu tidak valid.');
-  if (!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(timeText)) throw new Error('Waktu harus menggunakan format HH:MM.');
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(timeText)) throw new Error('Waktu harus menggunakan format HH:MM.');
   if (note.length < 5 || note.length > 500) throw new Error('Alasan koreksi wajib diisi (5-500 karakter).');
 
   const lock = LockService.getScriptLock();
