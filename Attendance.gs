@@ -444,7 +444,8 @@ function attendancePhotoFolder_() {
   try {
     return DriveApp.getFolderById(folderId);
   } catch (err) {
-    throw new Error('Folder foto tidak dapat diakses oleh akun pemilik aplikasi. Periksa ID dan izin folder.');
+    const detail = err && err.message ? err.message : String(err);
+    throw new Error('Gagal membuka folder foto. Detail Google Drive: ' + detail);
   }
 }
 
