@@ -225,67 +225,9 @@ function saveAttendance(token, dateValue, classValue, records) {
  * Satu kali untuk setiap jenis per siswa per tanggal; pengulangan ditolak.
  */
 function recordAttendanceEvent(token, dateValue, classValue, studentId, eventType) {
-  const auth = requireRole_(token, ['ADMIN', 'GURU']);
-  const tanggal = validateAttendanceDate_(dateValue);
-  const kelas = String(classValue || '').trim();
-  const id = String(studentId || '').trim();
-  const type = String(eventType || '').trim().toUpperCase();
-  if (!kelas || !id) throw new Error('Kelas atau identitas siswa tidak valid.');
-  if (!['IN', 'OUT'].includes(type)) throw new Error('Jenis absensi harus IN atau OUT.');
-  assertAttendanceClassAccess_(auth, kelas);
-
-  const tz = getDb_().getSpreadsheetTimeZone() || Session.getScriptTimeZone();
-  const now = new Date();
-  const serverDate = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
-  if (tanggal !== serverDate) throw new Error('Tombol absen masuk/keluar hanya dapat digunakan untuk tanggal hari ini menurut waktu server.');
-
-  const lock = LockService.getScriptLock();
-  lock.waitLock(30000);
-  try {
-    const student = studentRows_().find(s => s.student_id === id && s.status === 'AKTIF' && s.kelas === kelas);
-    if (!student) throw new Error('Siswa aktif tidak ditemukan pada kelas tersebut.');
-    const sh = attendanceSheet_();
-    let row = attendanceRows_().find(a => a.tanggal === tanggal && a.student_id === id);
-    if (!row) {
-      const newRow = [
-        Utilities.getUuid(), tanggal, kelas, student.student_id, student.nis_nisn,
-        student.nama, 'HADIR', auth.username, now, now,
-        '', '', '', '', '', ''
-      ];
-      sh.appendRow(newRow);
-      row = attendanceRows_().find(a => a.tanggal === tanggal && a.student_id === id);
-    }
-    if (row.status && row.status !== 'HADIR') {
-      throw new Error('Siswa tercatat berstatus ' + row.status + '. Ubah status menjadi HADIR terlebih dahulu sebelum mencatat waktu masuk/keluar.');
-    }
-    const timeColumn = type === 'IN' ? 11 : 12;
-    const byColumn = type === 'IN' ? 13 : 14;
-    const existingTime = sh.getRange(row.row, timeColumn).getValue();
-    if (existingTime) throw new Error(type === 'IN' ? 'Absen masuk siswa ini sudah tercatat hari ini.' : 'Absen keluar siswa ini sudah tercatat hari ini.');
-    if (type === 'OUT' && !sh.getRange(row.row, 11).getValue()) {
-      throw new Error('Absen keluar belum dapat dicatat sebelum absen masuk.');
-    }
-    sh.getRange(row.row, timeColumn).setValue(now);
-    sh.getRange(row.row, byColumn).setValue(auth.username);
-    sh.getRange(row.row, 8).setValue(auth.username);
-    sh.getRange(row.row, 10).setValue(now);
-    if (type === 'IN' && !row.status) sh.getRange(row.row, 7).setValue('HADIR');
-    return {
-      ok: true,
-      eventType: type,
-      timestamp: now.toISOString(),
-      message: type === 'IN' ? 'Absen masuk berhasil dicatat.' : 'Absen keluar berhasil dicatat.'
-    };
-  } finally {
-    lock.releaseLock();
-  }
+  requireRole_(token, ['ADMIN', 'GURU']);
+  throw new Error('Foto wajib diambil terlebih dahulu. Gunakan tombol Absen Masuk atau Absen Keluar pada aplikasi agar foto dan waktu tercatat bersamaan.');
 }
-
-
-/**
- * Mencatat absensi hanya setelah foto berhasil disimpan.
- * Foto dan waktu absensi dibuat dalam satu proses server agar foto wajib.
- */
 function recordAttendanceEventWithPhoto(token, dateValue, classValue, studentId, eventType, dataUrl) {
   const auth = requireRole_(token, ['ADMIN', 'GURU']);
   const tanggal = validateAttendanceDate_(dateValue);
