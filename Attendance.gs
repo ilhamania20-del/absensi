@@ -584,6 +584,45 @@ function listAttendancePhotos(token, filters) {
   return {ok:true, photos:results.slice(0, 500), total:results.length};
 }
 
+
+/** Memuat thumbnail galeri secara terbatas dan tetap memeriksa hak akses kelas di server. */
+function getAttendancePhotoThumbnails(token, requests) {
+  const auth = requireRole_(token, ['ADMIN', 'GURU']);
+  if (!Array.isArray(requests)) throw new Error('Permintaan thumbnail tidak valid.');
+  if (requests.length > 24) throw new Error('Maksimal 24 thumbnail dapat dimuat sekaligus.');
+
+  const rowsById = {};
+  attendanceRows_().forEach(row => { rowsById[row.attendance_id] = row; });
+  const output = [];
+
+  requests.forEach(item => {
+    const id = String(item && item.attendance_id || '').trim();
+    const type = String(item && item.event_type || '').trim().toUpperCase();
+    if (!id || !['IN', 'OUT'].includes(type)) return;
+    const row = rowsById[id];
+    if (!row) return;
+    assertAttendanceClassAccess_(auth, row.kelas);
+
+    const fileId = type === 'IN' ? row.check_in_photo_id : row.check_out_photo_id;
+    if (!fileId) return;
+    try {
+      const blob = DriveApp.getFileById(fileId).getBlob();
+      const mimeType = blob.getContentType();
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(mimeType)) return;
+      const bytes = blob.getBytes();
+      if (bytes.length > 5 * 1024 * 1024) return;
+      output.push({
+        attendance_id: id,
+        event_type: type,
+        dataUrl: 'data:' + mimeType + ';base64,' + Utilities.base64Encode(bytes)
+      });
+    } catch (err) {
+      // Foto yang sudah dihapus atau tidak dapat diakses dilewati.
+    }
+  });
+  return {ok:true, thumbnails:output};
+}
+
 function getAttendanceEventPhoto(token, attendanceId, eventType) {
   const auth = requireRole_(token, ['ADMIN', 'GURU']);
   const id = String(attendanceId || '').trim();
