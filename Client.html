@@ -1163,12 +1163,49 @@ function renderAttendance() {
     const current = options.includes(savedStatus) ? savedStatus : 'HADIR';
     const inTime = s.check_in_at ? esc(s.check_in_at) : 'Belum';
     const outTime = s.check_out_at ? esc(s.check_out_at) : 'Belum';
-    return '<tr><td>'+(i+1)+'</td><td>'+esc(s.nis_nisn)+'</td><td><b>'+esc(s.nama)+'</b></td><td><select class="attendance-status" data-attendance-id="'+esc(s.student_id)+'">'+options.map(v => '<option value="'+v+'" '+(current === v ? 'selected' : '')+'>'+v+'</option>').join('')+'</select></td><td><div class="attendance-time">'+inTime+'</div><button type="button" class="outline-btn attendance-event-btn" data-event="IN" data-student-id="'+esc(s.student_id)+'" '+(!isToday || !!s.check_in_at ? 'disabled' : '')+'>Absen Masuk</button></td><td><div class="attendance-time">'+outTime+'</div><button type="button" class="outline-btn attendance-event-btn" data-event="OUT" data-student-id="'+esc(s.student_id)+'" '+(!isToday || !s.check_in_at || !!s.check_out_at ? 'disabled' : '')+'>Absen Keluar</button></td></tr>';
+    const inCorrection = s.check_in_at && s.attendance_id ? '<button type="button" class="outline-btn attendance-correct-btn" data-event="IN" data-attendance-id="'+esc(s.attendance_id)+'" data-current-time="'+esc(String(s.check_in_at).slice(0,5))+'">Koreksi jam</button>' : '';
+    const outCorrection = s.check_out_at && s.attendance_id ? '<button type="button" class="outline-btn attendance-correct-btn" data-event="OUT" data-attendance-id="'+esc(s.attendance_id)+'" data-current-time="'+esc(String(s.check_out_at).slice(0,5))+'">Koreksi jam</button>' : '';
+    return '<tr><td>'+(i+1)+'</td><td>'+esc(s.nis_nisn)+'</td><td><b>'+esc(s.nama)+'</b></td><td><select class="attendance-status" data-attendance-id="'+esc(s.student_id)+'">'+options.map(v => '<option value="'+v+'" '+(current === v ? 'selected' : '')+'>'+v+'</option>').join('')+'</select></td><td><div class="attendance-time">'+inTime+'</div>'+inCorrection+'<button type="button" class="outline-btn attendance-event-btn" data-event="IN" data-student-id="'+esc(s.student_id)+'" '+(!isToday || !!s.check_in_at ? 'disabled' : '')+'>Absen Masuk</button></td><td><div class="attendance-time">'+outTime+'</div>'+outCorrection+'<button type="button" class="outline-btn attendance-event-btn" data-event="OUT" data-student-id="'+esc(s.student_id)+'" '+(!isToday || !s.check_in_at || !!s.check_out_at ? 'disabled' : '')+'>Absen Keluar</button></td></tr>';
   }).join('') : '<tr><td colspan="6" class="empty">Tidak ada siswa aktif pada kelas ini.</td></tr>';
   $('attendanceCount').textContent = attendanceCache.length + ' siswa';
   $('saveAttendanceButton').disabled = attendanceCache.length === 0;
 }
 $('attendanceTableBody').addEventListener('click', async event => {
+  const correctionButton = event.target.closest('.attendance-correct-btn');
+  if (correctionButton) {
+    const eventType = correctionButton.dataset.event;
+    const attendanceId = correctionButton.dataset.attendanceId;
+    const currentTime = correctionButton.dataset.currentTime || '';
+    const student = attendanceCache.find(s => s.attendance_id === attendanceId);
+    if (!student) return;
+    const label = eventType === 'IN' ? 'jam masuk' : 'jam keluar';
+    const newTime = window.prompt('Masukkan '+label+' yang benar untuk '+student.nama+' (format HH:MM):', currentTime);
+    if (newTime === null) return;
+    const normalizedTime = newTime.trim();
+    if (!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(normalizedTime)) {
+      showMessage($('attendanceMessage'), 'Format waktu harus HH:MM, contoh 07:15.');
+      return;
+    }
+    const reason = window.prompt('Tuliskan alasan koreksi (minimal 5 karakter):');
+    if (reason === null) return;
+    if (reason.trim().length < 5) {
+      showMessage($('attendanceMessage'), 'Alasan koreksi minimal 5 karakter.');
+      return;
+    }
+    if (!window.confirm('Simpan koreksi '+label+' siswa '+student.nama+' dari '+currentTime+' menjadi '+normalizedTime+'?')) return;
+    correctionButton.disabled = true;
+    showMessage($('attendanceMessage'), 'Menyimpan koreksi waktu...');
+    try {
+      const result = await callServer('correctAttendanceTime', sessionToken, attendanceId, eventType, normalizedTime, reason.trim());
+      showMessage($('attendanceMessage'), result.message || 'Waktu absensi berhasil dikoreksi.', true);
+      await loadAttendance();
+    } catch (err) {
+      showMessage($('attendanceMessage'), err.message);
+      correctionButton.disabled = false;
+    }
+    return;
+  }
+
   const button = event.target.closest('.attendance-event-btn');
   if (!button || button.disabled) return;
   const eventType = button.dataset.event;
