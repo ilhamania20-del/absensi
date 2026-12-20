@@ -1,0 +1,60 @@
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  let token = '';
+  const setMessage = (id, message) => { $(id).textContent = message || ''; };
+  function showApp(user){
+    $('loginCard').classList.add('hidden');
+    $('appShell').classList.remove('hidden');
+    $('welcomeName').textContent = user.nama_lengkap || user.username || 'Pengguna';
+    $('welcomeRole').textContent = 'Peran: ' + (user.role || '-') + (user.username ? ' · Username: ' + user.username : '');
+  }
+  function showLogin(message){
+    token = '';
+    $('appShell').classList.add('hidden');
+    $('loginCard').classList.remove('hidden');
+    setMessage('loginMessage', message || '');
+  }
+  $('loginForm').addEventListener('submit', function(event){
+    event.preventDefault();
+    const username = $('username').value.trim();
+    const password = $('password').value;
+    const button = $('loginButton');
+    button.disabled = true;
+    button.textContent = 'Memeriksa...';
+    setMessage('loginMessage','');
+    google.script.run
+      .withSuccessHandler(function(result){
+        button.disabled = false;
+        button.textContent = 'Masuk';
+        if(!result || !result.ok || !result.token){
+          setMessage('loginMessage', result && result.message ? result.message : 'Login belum berhasil.');
+          return;
+        }
+        token = result.token;
+        $('password').value = '';
+        google.script.run
+          .withSuccessHandler(function(profile){
+            if(profile && profile.ok && profile.user) showApp(profile.user);
+            else { google.script.run.logout(token); showLogin('Sesi tidak dapat diverifikasi. Silakan masuk kembali.'); }
+          })
+          .withFailureHandler(function(){ google.script.run.logout(token); showLogin('Gagal memuat profil akun. Silakan coba kembali.'); })
+          .getCurrentUser(token);
+      })
+      .withFailureHandler(function(error){
+        button.disabled = false;
+        button.textContent = 'Masuk';
+        setMessage('loginMessage', error && error.message ? error.message : 'Terjadi kesalahan saat masuk.');
+      })
+      .login(username,password);
+  });
+  $('logoutButton').addEventListener('click',function(){
+    const current = token;
+    $('logoutButton').disabled = true;
+    google.script.run
+      .withSuccessHandler(function(){ $('logoutButton').disabled = false; showLogin('Anda telah keluar dari aplikasi.'); })
+      .withFailureHandler(function(){ $('logoutButton').disabled = false; showLogin('Sesi lokal ditutup. Silakan masuk kembali.'); })
+      .logout(current);
+  });
+})();
+</script>
