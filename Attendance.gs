@@ -6,7 +6,15 @@
 const ATTENDANCE_SHEET_NAME = 'ATTENDANCE';
 const ATTENDANCE_HEADERS = [
   'attendance_id', 'tanggal', 'kelas', 'student_id', 'nis_nisn',
-  'nama', 'status', 'recorded_by', 'created_at', 'updated_at'
+  'nama', 'status', 'recorded_by', 'created_at', 'updated_at',
+  'check_in_at', 'check_out_at', 'check_in_by', 'check_out_by',
+  'check_in_photo_id', 'check_out_photo_id'
+];
+const ATTENDANCE_CHANGE_SHEET = 'ATTENDANCE_CHANGE_LOG';
+const ATTENDANCE_CHANGE_HEADERS = [
+  'change_id', 'attendance_id', 'tanggal', 'kelas', 'student_id',
+  'event_type', 'old_value', 'new_value', 'reason',
+  'actor_username', 'actor_name', 'created_at'
 ];
 const ATTENDANCE_STATUSES = ['HADIR', 'SAKIT', 'IZIN', 'ALPA'];
 
@@ -18,9 +26,36 @@ function attendanceSheet_() {
     sh.getRange(1, 1, 1, ATTENDANCE_HEADERS.length).setValues([ATTENDANCE_HEADERS]);
     sh.setFrozenRows(1);
   } else {
-    const headers = sh.getRange(1, 1, 1, ATTENDANCE_HEADERS.length).getValues()[0];
-    if (headers.join('|') !== ATTENDANCE_HEADERS.join('|')) {
-      throw new Error('Header sheet ATTENDANCE tidak sesuai. Jangan mengubah header secara manual.');
+    const currentWidth = Math.max(sh.getLastColumn(), 1);
+    const headers = sh.getRange(1, 1, 1, Math.min(currentWidth, 10)).getValues()[0];
+    const legacyHeaders = ATTENDANCE_HEADERS.slice(0, 10);
+    if (headers.join('|') !== legacyHeaders.join('|')) {
+      throw new Error('10 kolom awal sheet ATTENDANCE tidak sesuai. Jangan mengubah header secara manual.');
+    }
+    if (currentWidth < ATTENDANCE_HEADERS.length) {
+      sh.getRange(1, currentWidth + 1, 1, ATTENDANCE_HEADERS.length - currentWidth)
+        .setValues([ATTENDANCE_HEADERS.slice(currentWidth)]);
+    } else {
+      const fullHeaders = sh.getRange(1, 1, 1, ATTENDANCE_HEADERS.length).getValues()[0];
+      if (fullHeaders.join('|') !== ATTENDANCE_HEADERS.join('|')) {
+        throw new Error('Kolom tambahan sheet ATTENDANCE tidak sesuai. Jangan mengubah header secara manual.');
+      }
+    }
+  }
+  return sh;
+}
+
+function attendanceChangeSheet_() {
+  const ss = getDb_();
+  let sh = ss.getSheetByName(ATTENDANCE_CHANGE_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(ATTENDANCE_CHANGE_SHEET);
+    sh.getRange(1, 1, 1, ATTENDANCE_CHANGE_HEADERS.length).setValues([ATTENDANCE_CHANGE_HEADERS]);
+    sh.setFrozenRows(1);
+  } else {
+    const headers = sh.getRange(1, 1, 1, ATTENDANCE_CHANGE_HEADERS.length).getValues()[0];
+    if (headers.join('|') !== ATTENDANCE_CHANGE_HEADERS.join('|')) {
+      throw new Error('Header sheet riwayat koreksi absensi tidak sesuai.');
     }
   }
   return sh;
@@ -47,7 +82,13 @@ function attendanceRows_() {
       status: String(r[6] || '').trim().toUpperCase(),
       recorded_by: String(r[7] || '').trim(),
       created_at: r[8],
-      updated_at: r[9]
+      updated_at: r[9],
+      check_in_at: r[10] || '',
+      check_out_at: r[11] || '',
+      check_in_by: String(r[12] || '').trim(),
+      check_out_by: String(r[13] || '').trim(),
+      check_in_photo_id: String(r[14] || '').trim(),
+      check_out_photo_id: String(r[15] || '').trim()
     };
   }).filter(x => x.attendance_id);
 }
@@ -154,7 +195,8 @@ function saveAttendance(token, dateValue, classValue, records) {
       } else {
         newRows.push([
           Utilities.getUuid(), tanggal, kelas, s.student_id, s.nis_nisn,
-          s.nama, item.status, auth.username, now, now
+          s.nama, item.status, auth.username, now, now,
+          '', '', '', '', '', ''
         ]);
       }
     });
@@ -172,6 +214,117 @@ function saveAttendance(token, dateValue, classValue, records) {
   }
 }
 
+
+/**
+ * Mencatat absen masuk atau keluar. Waktu selalu berasal dari server.
+ * Satu kali untuk setiap jenis per siswa per tanggal; pengulangan ditolak.
+ */
+function recordAttendanceEvent(token, dateValue, classValue, studentId, eventType) {
+  const auth = requireRole_(token, ['ADMIN', 'GURU']);
+  const tanggal = validateAttendanceDate_(dateValue);
+  const kelas = String(classValue || '').trim();
+  const id = String(studentId || '').trim();
+  const type = String(eventType || '').trim().toUpperCase();
+  if (!kelas || !id) throw new Error('Kelas atau identitas siswa tidak valid.');
+  if (!['IN', 'OUT'].includes(type)) throw new Error('Jenis absensi harus IN atau OUT.');
+  assertAttendanceClassAccess_(auth, kelas);
+
+  const tz = getDb_().getSpreadsheetTimeZone() || Session.getScriptTimeZone();
+  const now = new Date();
+  const serverDate = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
+  if (tanggal !== serverDate) throw new Error('Tombol absen masuk/keluar hanya dapat digunakan untuk tanggal hari ini menurut waktu server.');
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const student = studentRows_().find(s => s.student_id === id && s.status === 'AKTIF' && s.kelas === kelas);
+    if (!student) throw new Error('Siswa aktif tidak ditemukan pada kelas tersebut.');
+    const sh = attendanceSheet_();
+    let row = attendanceRows_().find(a => a.tanggal === tanggal && a.student_id === id);
+    if (!row) {
+      const newRow = [
+        Utilities.getUuid(), tanggal, kelas, student.student_id, student.nis_nsn || student.nis_nisn,
+        student.nama, 'HADIR', auth.username, now, now,
+        '', '', '', '', '', ''
+      ];
+      sh.appendRow(newRow);
+      row = attendanceRows_().find(a => a.tanggal === tanggal && a.student_id === id);
+    }
+    const timeColumn = type === 'IN' ? 11 : 12;
+    const byColumn = type === 'IN' ? 13 : 14;
+    const existingTime = sh.getRange(row.row, timeColumn).getValue();
+    if (existingTime) throw new Error(type === 'IN' ? 'Absen masuk siswa ini sudah tercatat hari ini.' : 'Absen keluar siswa ini sudah tercatat hari ini.');
+    if (type === 'OUT' && !sh.getRange(row.row, 11).getValue()) {
+      throw new Error('Absen keluar belum dapat dicatat sebelum absen masuk.');
+    }
+    sh.getRange(row.row, timeColumn).setValue(now);
+    sh.getRange(row.row, byColumn).setValue(auth.username);
+    sh.getRange(row.row, 8).setValue(auth.username);
+    sh.getRange(row.row, 10).setValue(now);
+    if (type === 'IN' && !row.status) sh.getRange(row.row, 7).setValue('HADIR');
+    return {
+      ok: true,
+      eventType: type,
+      timestamp: now.toISOString(),
+      message: type === 'IN' ? 'Absen masuk berhasil dicatat.' : 'Absen keluar berhasil dicatat.'
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Koreksi waktu masuk/keluar dengan alasan wajib.
+ * Catatan sebelumnya disalin ke ATTENDANCE_CHANGE_LOG dan tidak ditimpa jejaknya.
+ */
+function correctAttendanceTime(token, attendanceId, eventType, newTime, reason) {
+  const auth = requireRole_(token, ['ADMIN', 'GURU']);
+  const id = String(attendanceId || '').trim();
+  const type = String(eventType || '').trim().toUpperCase();
+  const timeText = String(newTime || '').trim();
+  const note = String(reason || '').trim();
+  if (!id) throw new Error('Identitas catatan absensi tidak valid.');
+  if (!['IN', 'OUT'].includes(type)) throw new Error('Jenis waktu tidak valid.');
+  if (!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(timeText)) throw new Error('Waktu harus menggunakan format HH:MM.');
+  if (note.length < 5 || note.length > 500) throw new Error('Alasan koreksi wajib diisi (5-500 karakter).');
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const sh = attendanceSheet_();
+    const row = attendanceRows_().find(a => a.attendance_id === id);
+    if (!row) throw new Error('Catatan absensi tidak ditemukan.');
+    assertAttendanceClassAccess_(auth, row.kelas);
+    const col = type === 'IN' ? 11 : 12;
+    if (type === 'OUT' && !row.check_in_at) throw new Error('Absen keluar tidak dapat dikoreksi sebelum absen masuk.');
+    const oldValue = row[type === 'IN' ? 'check_in_at' : 'check_out_at'];
+    if (!oldValue) throw new Error('Waktu absensi belum tercatat sehingga tidak dapat dikoreksi.');
+    const tz = getDb_().getSpreadsheetTimeZone() || Session.getScriptTimeZone();
+    const corrected = Utilities.parseDate(row.tanggal + ' ' + timeText, tz, 'yyyy-MM-dd HH:mm');
+    if (!(corrected instanceof Date) || isNaN(corrected.getTime())) throw new Error('Waktu koreksi tidak valid.');
+
+    const log = attendanceChangeSheet_();
+    const oldIso = oldValue instanceof Date ? oldValue.toISOString() : String(oldValue);
+    log.appendRow([
+      Utilities.getUuid(), row.attendance_id, row.tanggal, row.kelas, row.student_id,
+      type === 'IN' ? 'CORRECT_IN' : 'CORRECT_OUT', oldIso, corrected.toISOString(),
+      note, auth.username, auth.name, new Date()
+    ]);
+    sh.getRange(row.row, col).setValue(corrected);
+    sh.getRange(row.row, 10).setValue(new Date());
+    return {ok:true, message:'Waktu absensi berhasil dikoreksi dan riwayat perubahan tersimpan.'};
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function getAttendanceTimeText_(value) {
+  if (!value) return '';
+  const date = value instanceof Date ? value : new Date(value);
+  if (isNaN(date.getTime())) return '';
+  const tz = getDb_().getSpreadsheetTimeZone() || Session.getScriptTimeZone();
+  return Utilities.formatDate(date, tz, 'HH:mm:ss');
+}
 
 /**
  * Menghapus catatan absensi untuk satu tanggal dan satu kelas.
