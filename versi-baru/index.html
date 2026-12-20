@@ -40,6 +40,37 @@
         <p>Autentikasi menggunakan akun yang sudah ada pada Spreadsheet lama. Tahap ini hanya menguji koneksi dan akses akun; data siswa serta riwayat absensi belum diubah.</p>
       </div>
       <p id="appMessage" class="message" role="status"></p>
+
+      <section id="adminPanel" class="admin-panel hidden">
+        <h2>Pengaturan sekolah</h2>
+        <p class="muted">Atur jam operasional dan jadwal guru piket. Perubahan hanya berlaku untuk aplikasi baru.</p>
+        <form id="settingsForm" class="settings-form">
+          <label for="schoolEntry">Jam masuk sekolah</label>
+          <input id="schoolEntry" type="time" required>
+          <label for="schoolExit">Jam pulang sekolah</label>
+          <input id="schoolExit" type="time" required>
+          <label for="lateTolerance">Toleransi keterlambatan (menit)</label>
+          <input id="lateTolerance" type="number" min="0" max="180" step="1" required>
+          <button id="saveSettingsButton" type="submit">Simpan pengaturan</button>
+        </form>
+        <p id="settingsMessage" class="message" role="status"></p>
+        <hr>
+        <h2>Jadwal guru piket</h2>
+        <p class="muted">Pilih hari dan guru. Beberapa guru dapat ditugaskan pada hari yang sama.</p>
+        <form id="rosterForm" class="roster-form">
+          <label for="rosterDay">Hari piket</label>
+          <select id="rosterDay" required>
+            <option value="MONDAY">Senin</option><option value="TUESDAY">Selasa</option>
+            <option value="WEDNESDAY">Rabu</option><option value="THURSDAY">Kamis</option>
+            <option value="FRIDAY">Jumat</option>
+          </select>
+          <label for="rosterTeacher">Guru</label>
+          <select id="rosterTeacher" required><option value="">Memuat daftar guru...</option></select>
+          <button id="addRosterButton" type="submit">Tambah guru piket</button>
+        </form>
+        <p id="rosterMessage" class="message" role="status"></p>
+        <div id="rosterList" class="roster-list"><p class="muted">Memuat jadwal...</p></div>
+      </section>
     </section>
   </main>
   <?!= include('Client'); ?>
