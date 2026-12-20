@@ -149,22 +149,6 @@
           <div class="table-wrap"><table><thead><tr><th>No.</th><th>Nama Guru</th><th>Username</th><th>Kelas yang Diakses</th><th>Status</th><th>Aksi</th></tr></thead><tbody id="userTableBody"><tr><td colspan="6" class="empty">Memuat akun...</td></tr></tbody></table></div>
           <div class="table-foot" id="userCount">0 akun</div>
 
-          <div class="content-card" id="teachingSchedulePanel" style="margin-top:20px">
-            <div class="card-heading"><div><h3>Jadwal Mengajar</h3><p>Atur mata pelajaran, kelas, hari, dan jam mengajar setiap guru.</p></div></div>
-            <form id="teachingScheduleForm" class="schedule-form">
-              <input id="teachingScheduleId" type="hidden">
-              <div><label for="scheduleTeacher">Guru</label><select id="scheduleTeacher" required><option value="">Pilih guru</option></select></div>
-              <div><label for="scheduleClass">Kelas</label><select id="scheduleClass" required><option value="">Pilih kelas</option></select></div>
-              <div><label for="scheduleSubject">Mata Pelajaran</label><input id="scheduleSubject" maxlength="100" required placeholder="Contoh: Matematika"></div>
-              <div><label for="scheduleDay">Hari</label><select id="scheduleDay" required><option value="">Pilih hari</option><option>Senin</option><option>Selasa</option><option>Rabu</option><option>Kamis</option><option>Jumat</option><option>Sabtu</option><option>Minggu</option></select></div>
-              <div><label for="scheduleStart">Jam Masuk</label><input id="scheduleStart" type="time" required></div>
-              <div><label for="scheduleEnd">Jam Keluar</label><input id="scheduleEnd" type="time" required></div>
-              <div class="schedule-form-actions"><button id="saveTeachingScheduleButton" class="primary-btn" type="submit">Simpan Jadwal</button><button id="cancelTeachingScheduleEdit" class="outline-btn hidden" type="button">Batal Edit</button></div>
-            </form>
-            <div id="teachingScheduleMessage" class="inline-message" role="status"></div>
-            <div class="table-wrap"><table><thead><tr><th>No.</th><th>Guru</th><th>Mata Pelajaran</th><th>Kelas</th><th>Hari</th><th>Jam</th><th>Status</th><th>Aksi</th></tr></thead><tbody id="teachingScheduleBody"><tr><td colspan="8" class="empty">Memuat jadwal mengajar...</td></tr></tbody></table></div>
-            <div class="table-foot" id="teachingScheduleCount">0 jadwal</div>
-          </div>
           <div class="content-card" style="margin-top:20px">
             <div class="card-heading"><div><h3>Manajemen Sesi Login</h3><p>Lihat sesi aktif, akhiri sesi, dan bersihkan catatan sesi yang sudah berakhir.</p></div><button id="deleteInactiveSessionsButton" class="outline-btn danger-btn admin-only" type="button">Hapus Sesi Berakhir</button><button id="refreshActiveSessions" class="outline-btn" type="button">Muat Ulang</button></div>
             <div id="activeSessionsMessage" class="inline-message" role="status"></div>
