@@ -104,4 +104,12 @@ label{display:block;font-size:12px;font-weight:750;color:#34445e;margin:15px 0 7
 .photo-gallery-view-btn{margin-top:4px}
 @media(max-width:760px){.photo-folder-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.photo-folder-filters{grid-template-columns:1fr}.photo-gallery{grid-template-columns:1fr}}
+
+/* Form manajemen jadwal mengajar */
+.schedule-form{display:grid;grid-template-columns:repeat(3,minmax(150px,1fr));gap:12px;align-items:end;margin:8px 0 16px}
+.schedule-form label{margin-top:0}
+.schedule-form-actions{display:flex;gap:8px;align-items:center}
+.schedule-form-actions button{min-height:40px}
+@media(max-width:760px){.schedule-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.schedule-form{grid-template-columns:1fr}.schedule-form-actions{flex-direction:column}.schedule-form-actions button{width:100%}}
 </style>
