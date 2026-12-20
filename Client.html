@@ -1460,7 +1460,7 @@ async function loadAttendancePhotoFolder() {
       ? attendancePhotoGalleryCache.map((p, i) => {
           const typeLabel = p.event_type === 'IN' ? 'Absen Masuk' : 'Absen Keluar';
           return '<article class="photo-gallery-card">' +
-            '<div class="photo-gallery-placeholder">▧</div>' +
+            '<div class="photo-gallery-placeholder" data-thumbnail-index="' + i + '">▧</div>' +
             '<div class="photo-gallery-info"><b>' + esc(p.nama) + '</b>' +
             '<span>' + esc(p.nis_nisn) + ' · ' + esc(p.kelas) + '</span>' +
             '<span>' + esc(p.tanggal) + ' · ' + esc(p.waktu || '-') + '</span>' +
@@ -1468,6 +1468,35 @@ async function loadAttendancePhotoFolder() {
             '<button type="button" class="outline-btn photo-gallery-view-btn" data-index="' + i + '">Lihat Foto</button></div></article>';
         }).join('')
       : '<p class="empty">Belum ada foto yang sesuai dengan filter.</p>';
+
+    // Thumbnail dimuat hanya untuk 24 foto terbaru agar galeri tetap ringan.
+    if (attendancePhotoGalleryCache.length) {
+      try {
+        const requests = attendancePhotoGalleryCache.slice(0, 24).map(p => ({
+          attendance_id: p.attendance_id,
+          event_type: p.event_type
+        }));
+        const thumbResult = await callServer('getAttendancePhotoThumbnails', sessionToken, requests);
+        (thumbResult.thumbnails || []).forEach(thumb => {
+          const index = attendancePhotoGalleryCache.findIndex(p =>
+            p.attendance_id === thumb.attendance_id && p.event_type === thumb.event_type
+          );
+          const holder = $('attendancePhotoGallery').querySelector(
+            '.photo-gallery-placeholder[data-thumbnail-index="' + index + '"]'
+          );
+          if (!holder || !thumb.dataUrl) return;
+          const img = document.createElement('img');
+          img.src = thumb.dataUrl;
+          img.alt = 'Thumbnail foto ' + (attendancePhotoGalleryCache[index].nama || 'siswa');
+          img.loading = 'lazy';
+          img.className = 'photo-gallery-thumbnail';
+          holder.textContent = '';
+          holder.appendChild(img);
+        });
+      } catch (thumbnailError) {
+        console.warn('Thumbnail foto tidak dapat dimuat:', thumbnailError);
+      }
+    }
     showMessage($('attendancePhotosMessage'), 'Daftar foto berhasil dimuat.', true);
   } catch (err) {
     attendancePhotoGalleryCache = [];
