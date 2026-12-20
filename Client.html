@@ -19,7 +19,7 @@ function activatePage(pageId) {
   if (pageId === 'attendancePage') prepareAttendance();
   if (pageId === 'photoFolderPage') prepareAttendancePhotoFolder();
   if (pageId === 'reportsPage') prepareReports();
-  if (pageId === 'usersPage') { loadUsers(); loadLoginActivity(); loadActiveSessions(); loadAuditActivity(); loadTeachingSchedules(); }
+  if (pageId === 'usersPage') { loadUsers(); loadLoginActivity(); loadActiveSessions(); loadAuditActivity(); }
 }
 function enterApp(user) {
   currentUser = user;
@@ -368,113 +368,6 @@ function openStudentModal(student) {
 }
 function closeStudentModal() { $('studentModal').classList.add('hidden'); }
 document.querySelectorAll('[data-close-modal]').forEach(el => el.addEventListener('click', closeStudentModal));
-// Manajemen jadwal mengajar khusus ADMIN.
-let teachingScheduleTeachers = [];
-let teachingScheduleCache = [];
-async function loadTeachingSchedules() {
-  if (!sessionToken || !currentUser || currentUser.role !== 'ADMIN') return;
-  $('teachingScheduleBody').innerHTML = '<tr><td colspan="8" class="empty">Memuat jadwal mengajar...</td></tr>';
-  try {
-    const [teacherResult, scheduleResult] = await Promise.all([
-      callServer('listTeachingScheduleTeachers', sessionToken),
-      callServer('listTeachingSchedules', sessionToken)
-    ]);
-    teachingScheduleTeachers = teacherResult.teachers || [];
-    teachingScheduleCache = scheduleResult.schedules || [];
-    const select = $('scheduleTeacher');
-    const previous = select.value;
-    select.innerHTML = '<option value="">Pilih guru</option>' + teachingScheduleTeachers.map(t =>
-      '<option value="' + esc(t.id) + '">' + esc(t.name) + ' (' + esc(t.username) + ')</option>'
-    ).join('');
-    if (previous && teachingScheduleTeachers.some(t => t.id === previous)) select.value = previous;
-    updateTeachingScheduleClasses();
-    renderTeachingSchedules();
-    showMessage($('teachingScheduleMessage'), 'Daftar jadwal mengajar berhasil dimuat.', true);
-  } catch (err) {
-    $('teachingScheduleBody').innerHTML = '<tr><td colspan="8" class="empty">' + esc(err.message) + '</td></tr>';
-    showMessage($('teachingScheduleMessage'), err.message);
-  }
-}
-function updateTeachingScheduleClasses(selectedClass) {
-  const teacher = teachingScheduleTeachers.find(t => t.id === $('scheduleTeacher').value);
-  const classes = teacher ? String(teacher.classes || '').split(',').map(x => x.trim()).filter(Boolean) : [];
-  $('scheduleClass').innerHTML = '<option value="">Pilih kelas</option>' + classes.map(c =>
-    '<option value="' + esc(c) + '">' + esc(c) + '</option>'
-  ).join('');
-  if (selectedClass && classes.includes(selectedClass)) $('scheduleClass').value = selectedClass;
-}
-$('scheduleTeacher').addEventListener('change', () => updateTeachingScheduleClasses());
-$('teachingScheduleForm').addEventListener('submit', async event => {
-  event.preventDefault();
-  if (!sessionToken || !currentUser || currentUser.role !== 'ADMIN') return;
-  const button = $('saveTeachingScheduleButton');
-  button.disabled = true;
-  showMessage($('teachingScheduleMessage'), 'Menyimpan jadwal...');
-  const data = {
-    user_id: $('scheduleTeacher').value,
-    kelas: $('scheduleClass').value,
-    mata_pelajaran: $('scheduleSubject').value.trim(),
-    hari: $('scheduleDay').value,
-    jam_mulai: $('scheduleStart').value,
-    jam_selesai: $('scheduleEnd').value
-  };
-  try {
-    const result = await callServer('saveTeachingSchedule', sessionToken, data, $('teachingScheduleId').value);
-    showMessage($('teachingScheduleMessage'), result.message, true);
-    resetTeachingScheduleForm();
-    await loadTeachingSchedules();
-  } catch (err) {
-    showMessage($('teachingScheduleMessage'), err.message);
-  } finally { button.disabled = false; }
-});
-function resetTeachingScheduleForm() {
-  $('teachingScheduleForm').reset();
-  $('teachingScheduleId').value = '';
-  $('scheduleClass').innerHTML = '<option value="">Pilih kelas</option>';
-  $('saveTeachingScheduleButton').textContent = 'Simpan Jadwal';
-  $('cancelTeachingScheduleEdit').classList.add('hidden');
-}
-$('cancelTeachingScheduleEdit').addEventListener('click', resetTeachingScheduleForm);
-function renderTeachingSchedules() {
-  const rows = teachingScheduleCache;
-  $('teachingScheduleBody').innerHTML = rows.length ? rows.map((s,i) =>
-    '<tr><td>'+(i+1)+'</td><td>'+esc(s.teacherName)+'<br><small>'+esc(s.username)+'</small></td><td>'+esc(s.subject)+'</td><td>'+esc(s.className)+'</td><td>'+esc(s.day)+'</td><td>'+esc(s.startTime)+'–'+esc(s.endTime)+'</td><td><span class="status-pill '+(s.status==='AKTIF'?'':'inactive')+'">'+esc(s.status)+'</span></td><td><button type="button" class="action-btn" data-edit-teaching-schedule="'+esc(s.id)+'">Edit</button> <button type="button" class="action-btn '+(s.status==='AKTIF'?'danger':'')+'" data-toggle-teaching-schedule="'+esc(s.id)+'">'+(s.status==='AKTIF'?'Nonaktifkan':'Aktifkan')+'</button></td></tr>'
-  ).join('') : '<tr><td colspan="8" class="empty">Belum ada jadwal mengajar. Tambahkan jadwal melalui formulir di atas.</td></tr>';
-  $('teachingScheduleCount').textContent = rows.length+' jadwal';
-}
-$('teachingScheduleBody').addEventListener('click', async event => {
-  const edit = event.target.closest('[data-edit-teaching-schedule]');
-  if (edit) {
-    const s = teachingScheduleCache.find(x => x.id === edit.dataset.editTeachingSchedule);
-    if (!s) return;
-    $('teachingScheduleId').value=s.id;
-    $('scheduleTeacher').value=s.userId;
-    updateTeachingScheduleClasses(s.className);
-    $('scheduleSubject').value=s.subject;
-    $('scheduleDay').value=s.day;
-    $('scheduleStart').value=s.startTime;
-    $('scheduleEnd').value=s.endTime;
-    $('saveTeachingScheduleButton').textContent='Perbarui Jadwal';
-    $('cancelTeachingScheduleEdit').classList.remove('hidden');
-    $('teachingSchedulePanel').scrollIntoView({behavior:'smooth',block:'start'});
-    return;
-  }
-  const toggle=event.target.closest('[data-toggle-teaching-schedule]');
-  if (!toggle) return;
-  const s=teachingScheduleCache.find(x=>x.id===toggle.dataset.toggleTeachingSchedule);
-  if (!s) return;
-  const status=s.status==='AKTIF'?'NONAKTIF':'AKTIF';
-  if (!confirm((status==='AKTIF'?'Aktifkan':'Nonaktifkan')+' jadwal '+s.subject+' untuk kelas '+s.className+'?')) return;
-  toggle.disabled=true;
-  try {
-    const result=await callServer('setTeachingScheduleStatus',sessionToken,s.id,status);
-    showMessage($('teachingScheduleMessage'),result.message,true);
-    await loadTeachingSchedules();
-  } catch(err) {
-    showMessage($('teachingScheduleMessage'),err.message);
-    toggle.disabled=false;
-  }
-});
 async function loadStudents() {
   if (!sessionToken) return;
   $('studentTableBody').innerHTML = '<tr><td colspan="7" class="empty">Memuat data siswa...</td></tr>';
