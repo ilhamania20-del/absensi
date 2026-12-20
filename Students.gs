@@ -3,10 +3,12 @@
  * Sheet dibuat otomatis tanpa mengubah sheet autentikasi yang sudah ada.
  */
 const STUDENT_SHEET_NAME = 'STUDENTS';
-const STUDENT_HEADERS = [
+const STUDENT_BASE_HEADERS = [
   'student_id', 'nis_nisn', 'nama', 'kelas',
   'jenis_kelamin', 'status', 'created_at', 'updated_at'
 ];
+const STUDENT_HEADERS = STUDENT_BASE_HEADERS.concat(['profile_photo_id', 'wa_ortu']);
+const STUDENT_PROFILE_FOLDER_PROPERTY = 'STUDENT_PROFILE_PHOTO_FOLDER_ID';
 const STUDENT_TRASH_SHEET = 'STUDENT_TRASH';
 const STUDENT_TRASH_HEADERS = ['student_id','deleted_at','previous_status','deleted_by','deleted_by_name'];
 
@@ -18,10 +20,19 @@ function studentSheet_() {
     sh.getRange(1, 1, 1, STUDENT_HEADERS.length).setValues([STUDENT_HEADERS]);
     sh.setFrozenRows(1);
   } else {
-    const headers = sh.getRange(1, 1, 1, STUDENT_HEADERS.length).getValues()[0];
-    if (headers.join('|') !== STUDENT_HEADERS.join('|')) {
-      throw new Error('Header sheet STUDENTS tidak sesuai. Jangan mengubah header secara manual.');
+    const baseHeaders = sh.getRange(1, 1, 1, STUDENT_BASE_HEADERS.length).getValues()[0];
+    if (baseHeaders.join('|') !== STUDENT_BASE_HEADERS.join('|')) {
+      throw new Error('Header utama sheet STUDENTS tidak sesuai. Jangan mengubah header secara manual.');
     }
+    const extraHeaders = sh.getRange(1, STUDENT_BASE_HEADERS.length + 1, 1, 2).getValues()[0];
+    if (extraHeaders[0] && extraHeaders[0] !== 'profile_photo_id') {
+      throw new Error('Kolom foto profil siswa tidak sesuai. Periksa sheet STUDENTS.');
+    }
+    if (extraHeaders[1] && extraHeaders[1] !== 'wa_ortu') {
+      throw new Error('Kolom WhatsApp orang tua tidak sesuai. Periksa sheet STUDENTS.');
+    }
+    sh.getRange(1, STUDENT_BASE_HEADERS.length + 1, 1, 2)
+      .setValues([['profile_photo_id', 'wa_ortu']]);
   }
   return sh;
 }
@@ -74,7 +85,9 @@ function studentRows_() {
     jenis_kelamin: String(r[4] || ''),
     status: String(r[5] || ''),
     created_at: r[6],
-    updated_at: r[7]
+    updated_at: r[7],
+    profile_photo_id: String(r[8] || ''),
+    wa_ortu: String(r[9] || '')
   })).filter(s => s.student_id);
 }
 
@@ -105,7 +118,9 @@ function listStudents(token, filters) {
     nama: s.nama,
     kelas: s.kelas,
     jenis_kelamin: s.jenis_kelamin,
-    status: s.status
+    status: s.status,
+    wa_ortu: s.wa_ortu,
+    has_profile_photo: !!s.profile_photo_id
   })) };
 }
 
@@ -117,11 +132,13 @@ function saveStudent(token, input) {
   const nama = String(d.nama || '').trim();
   const kelas = String(d.kelas || '').trim();
   const gender = String(d.jenis_kelamin || '').trim().toUpperCase();
+  const waOrtu = normalizeParentWhatsapp_(d.wa_ortu || '');
 
   if (!nis || nis.length > 30) throw new Error('NIS/NISN wajib diisi (maksimal 30 karakter).');
   if (!nama || nama.length > 100) throw new Error('Nama siswa wajib diisi (maksimal 100 karakter).');
   if (!kelas || kelas.length > 30) throw new Error('Kelas wajib diisi (maksimal 30 karakter).');
   if (!['L', 'P'].includes(gender)) throw new Error('Jenis kelamin harus L atau P.');
+  if (d.wa_ortu && !waOrtu) throw new Error('Nomor WhatsApp orang tua tidak valid. Gunakan kode negara, misalnya 62812xxxxxxx.');
 
   const sh = studentSheet_();
   const rows = studentRows_();
@@ -132,15 +149,25 @@ function saveStudent(token, input) {
   if (id) {
     const existing = rows.find(s => s.student_id === id);
     if (!existing) throw new Error('Data siswa tidak ditemukan.');
+    let photoId = existing.profile_photo_id || '';
+    if (d.profile_photo_data_url) {
+      const newPhotoId = saveStudentProfilePhoto_(d.profile_photo_data_url, nis, nama);
+      if (photoId && photoId !== newPhotoId) trashStudentProfilePhoto_(photoId);
+      photoId = newPhotoId;
+    }
     sh.getRange(existing.row, 2, 1, 7).setValues([[
       nis, nama, kelas, gender, existing.status || 'AKTIF', existing.created_at || now, now
     ]]);
-    logAudit_(actor, 'UPDATE_STUDENT', 'SISWA', id, nis, 'Memperbarui data siswa: ' + nama + ' (' + kelas + ').');
+    sh.getRange(existing.row, 9, 1, 2).setValues([[photoId, waOrtu]]);
+    logAudit_(actor, 'UPDATE_STUDENT', 'SISWA', id, nis, 'Memperbarui data siswa: ' + nama + ' (' + kelas + '), termasuk kontak orang tua/foto profil bila diubah.');
     return { ok: true, message: 'Data siswa berhasil diperbarui.' };
   }
 
   const newStudentId = Utilities.getUuid();
-  sh.appendRow([newStudentId, nis, nama, kelas, gender, 'AKTIF', now, now]);
+  const photoId = d.profile_photo_data_url
+    ? saveStudentProfilePhoto_(d.profile_photo_data_url, nis, nama)
+    : '';
+  sh.appendRow([newStudentId, nis, nama, kelas, gender, 'AKTIF', now, now, photoId, waOrtu]);
   logAudit_(actor, 'CREATE_STUDENT', 'SISWA', newStudentId, nis, 'Menambahkan siswa: ' + nama + ' (' + kelas + ').');
   return { ok: true, message: 'Siswa berhasil ditambahkan.' };
 }
@@ -318,7 +345,12 @@ function importStudents(token, inputRows) {
 
     known.add(key);
     const now = new Date();
-    accepted.push([Utilities.getUuid(), nis, nama, kelas, gender, 'AKTIF', now, now]);
+    const waOrtu = normalizeParentWhatsapp_(d.wa_ortu || '');
+    if (d.wa_ortu && !waOrtu) {
+      errors.push({baris:line, nis_nisn:nis, alasan:'Nomor WhatsApp orang tua tidak valid'});
+      return;
+    }
+    accepted.push([Utilities.getUuid(), nis, nama, kelas, gender, 'AKTIF', now, now, '', waOrtu]);
   });
 
   if (accepted.length) {
@@ -353,6 +385,8 @@ function exportStudentBackup(token) {
     kelas:s.kelas,
     jenis_kelamin:s.jenis_kelamin,
     status:s.status,
+    wa_ortu:s.wa_ortu,
+    profile_photo_id:s.profile_photo_id,
     created_at:toIso(s.created_at),
     updated_at:toIso(s.updated_at)
   }));
@@ -370,4 +404,74 @@ function exportStudentBackup(token) {
     students:students,
     trash:trash
   };
+}
+
+
+/**
+ * Folder foto profil siswa dibuat otomatis dan tetap privat di Google Drive.
+ * ID folder disimpan di Script Properties; jangan membagikan folder secara publik.
+ */
+function studentProfilePhotoFolder_() {
+  const props = PropertiesService.getScriptProperties();
+  const savedId = props.getProperty(STUDENT_PROFILE_FOLDER_PROPERTY);
+  if (savedId) {
+    try {
+      return DriveApp.getFolderById(savedId);
+    } catch (err) {
+      throw new Error('Folder Foto Profil Siswa tidak dapat diakses. Periksa Script Properties.');
+    }
+  }
+  const folder = DriveApp.createFolder('FOTO PROFIL SISWA');
+  folder.setDescription('Foto profil siswa untuk verifikasi identitas pada aplikasi ABSENSI SISWA. Akses dibatasi.');
+  props.setProperty(STUDENT_PROFILE_FOLDER_PROPERTY, folder.getId());
+  return folder;
+}
+
+function normalizeParentWhatsapp_(value) {
+  const raw = String(value == null ? '' : value).trim();
+  if (!raw) return '';
+  const digits = raw.replace(/[\\s()+.-]/g, '');
+  if (!/^\\d{8,15}$/.test(digits)) return '';
+  if (digits.startsWith('0')) return '62' + digits.slice(1);
+  return digits;
+}
+
+function saveStudentProfilePhoto_(dataUrl, nis, nama) {
+  const value = String(dataUrl || '');
+  const match = value.match(/^data:image\\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=]+)$/i);
+  if (!match) throw new Error('Foto profil harus berupa JPG, PNG, atau WebP.');
+  const bytes = Utilities.base64Decode(match[2]);
+  if (!bytes.length || bytes.length > 3 * 1024 * 1024) {
+    throw new Error('Ukuran foto profil maksimal 3 MB setelah dikompres.');
+  }
+  const subtype = match[1].toLowerCase();
+  const mime = subtype === 'jpg' ? 'image/jpeg' : 'image/' + subtype;
+  const safeNis = String(nis || '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0,30);
+  const blob = Utilities.newBlob(bytes, mime, 'Profil_' + safeNis);
+  const file = studentProfilePhotoFolder_().createFile(blob);
+  file.setDescription('Foto profil siswa: ' + String(nama || '').slice(0,100) + '. File privat untuk aplikasi absensi.');
+  return file.getId();
+}
+
+function trashStudentProfilePhoto_(fileId) {
+  if (!fileId) return;
+  try {
+    DriveApp.getFileById(String(fileId)).setTrashed(true);
+  } catch (err) {
+    console.warn('Foto profil lama tidak dapat dipindahkan ke Sampah Drive: ' + err.message);
+  }
+}
+
+/** Foto profil hanya dapat dibaca ADMIN pada tahap pengelolaan data siswa. */
+function getStudentProfilePhoto(token, studentId) {
+  requireRole_(token, ['ADMIN']);
+  const id = String(studentId || '').trim();
+  const student = studentRows_().find(s => s.student_id === id && s.status !== 'DIHAPUS');
+  if (!student || !student.profile_photo_id) throw new Error('Foto profil siswa belum tersedia.');
+  const file = DriveApp.getFileById(student.profile_photo_id);
+  const blob = file.getBlob();
+  const mime = blob.getContentType();
+  if (!/^image\\/(jpeg|png|webp)$/i.test(mime)) throw new Error('Format foto profil tidak didukung.');
+  const encoded = Utilities.base64Encode(blob.getBytes());
+  return {ok:true, dataUrl:'data:' + mime + ';base64,' + encoded};
 }
