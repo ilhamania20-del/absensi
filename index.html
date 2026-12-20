@@ -72,6 +72,7 @@
             <button id="loadAttendanceButton" class="outline-btn" type="button">Muat Data</button>
           </div>
           <div id="attendanceMessage" class="inline-message" role="status"></div>
+          <input id="attendancePhotoInput" type="file" accept="image/*" capture="environment" class="hidden" aria-label="Ambil foto bukti absensi">
           <div class="attendance-summary"><span id="attendanceCount">0 siswa</span><span>Pilih status setiap siswa sebelum menyimpan.</span></div>
           <div class="table-wrap"><table class="attendance-table"><thead><tr><th>No.</th><th>NIS/NISN</th><th>Nama Siswa</th><th>Status Kehadiran</th><th>Absen Masuk</th><th>Absen Keluar</th></tr></thead><tbody id="attendanceTableBody"><tr><td colspan="6" class="empty">Pilih tanggal dan kelas, lalu tekan Muat Data.</td></tr></tbody></table></div>
           <div class="attendance-footer"><span class="hint-text">Periksa kembali data sebelum menyimpan.</span><div class="attendance-actions"><button id="resetAttendanceButton" class="outline-btn danger-btn admin-only" type="button">Reset Absensi</button><button id="saveAttendanceButton" class="primary-btn" type="button" disabled>Simpan Absensi</button></div></div>
@@ -216,6 +217,15 @@
         <label for="studentGender">Jenis kelamin</label><select id="studentGender" required><option value="">Pilih jenis kelamin</option><option value="L">Laki-laki</option><option value="P">Perempuan</option></select>
         <p id="formMessage" class="message"></p><div class="modal-actions"><button type="button" class="outline-btn" data-close-modal>Batal</button><button id="saveStudentButton" type="submit" class="primary-btn">Simpan Siswa</button></div>
       </form>
+    </div>
+  </div>
+  <div id="attendancePhotoModal" class="modal hidden">
+    <div class="modal-backdrop" data-close-attendance-photo></div>
+    <div class="modal-card attendance-photo-modal-card">
+      <div class="modal-heading"><div><h3 id="attendancePhotoTitle">Foto Bukti Absensi</h3><p class="hint-text">Foto tersimpan di folder Google Drive dengan akses terbatas.</p></div><button class="icon-button" type="button" data-close-attendance-photo>×</button></div>
+      <p id="attendancePhotoMessage" class="inline-message" role="status"></p>
+      <img id="attendancePhotoImage" class="attendance-photo-preview" alt="Foto bukti absensi siswa">
+      <div class="modal-actions"><button id="deleteAttendancePhotoButton" class="outline-btn danger-btn hidden" type="button">Hapus Foto</button><button class="outline-btn" type="button" data-close-attendance-photo>Tutup</button></div>
     </div>
   </div>
   <div id="studentHistoryModal" class="modal hidden">
