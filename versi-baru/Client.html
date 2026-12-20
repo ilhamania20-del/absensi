@@ -8,6 +8,8 @@
     $('appShell').classList.remove('hidden');
     $('welcomeName').textContent = user.name || user.nama_lengkap || user.username || 'Pengguna';
     $('welcomeRole').textContent = 'Peran: ' + (user.role || '-') + (user.username ? ' · Username: ' + user.username : '');
+    if (user.role === 'ADMIN') { $('adminPanel').classList.remove('hidden'); loadAdminSettings(); }
+    else { $('adminPanel').classList.add('hidden'); }
   }
   function showLogin(message){
     token = '';
@@ -15,6 +17,60 @@
     $('loginCard').classList.remove('hidden');
     setMessage('loginMessage', message || '');
   }
+  function callServer(method, args, onSuccess, onFailure) {
+    const runner = google.script.run.withSuccessHandler(onSuccess).withFailureHandler(onFailure || function(e){ console.error(e); });
+    runner[method].apply(runner, args || []);
+  }
+  function loadAdminSettings(){
+    setMessage('settingsMessage','Memuat pengaturan...');
+    callServer('getSchoolSettings',[token],function(r){
+      if(!r || !r.ok) { setMessage('settingsMessage','Pengaturan belum dapat dimuat.'); return; }
+      $('schoolEntry').value = r.settings.school_entry_time || '07:00';
+      $('schoolExit').value = r.settings.school_exit_time || '14:00';
+      $('lateTolerance').value = r.settings.late_tolerance_minutes || '0';
+      setMessage('settingsMessage','');
+    },function(e){ setMessage('settingsMessage',e && e.message ? e.message : 'Gagal memuat pengaturan.'); });
+    loadRoster();
+  }
+  function loadRoster(){
+    $('rosterList').textContent = 'Memuat jadwal...';
+    callServer('listDutyRoster',[token],function(r){
+      if(!r || !r.ok) { $('rosterList').textContent='Jadwal belum dapat dimuat.'; return; }
+      const select=$('rosterTeacher'); select.textContent='';
+      const empty=document.createElement('option'); empty.value=''; empty.textContent='Pilih guru'; select.appendChild(empty);
+      r.teachers.forEach(t=>{const o=document.createElement('option');o.value=t.id;o.textContent=t.name+' ('+t.username+')';select.appendChild(o);});
+      const host=$('rosterList'); host.textContent='';
+      const labels={MONDAY:'Senin',TUESDAY:'Selasa',WEDNESDAY:'Rabu',THURSDAY:'Kamis',FRIDAY:'Jumat'};
+      r.weekdays.forEach(day=>{
+        const group=document.createElement('div');group.className='roster-day';
+        const heading=document.createElement('h3');heading.textContent=labels[day.value];group.appendChild(heading);
+        const items=r.assignments.filter(a=>a.weekday===day.value);
+        if(!items.length){const p=document.createElement('p');p.className='muted';p.textContent='Belum ada guru piket.';group.appendChild(p);}
+        items.forEach(a=>{
+          const row=document.createElement('div');row.className='roster-item';
+          const name=document.createElement('span');name.textContent=a.teacherName;row.appendChild(name);
+          const del=document.createElement('button');del.type='button';del.className='remove-button';del.textContent='Hapus';
+          del.addEventListener('click',()=>removeRoster(a.id,del));row.appendChild(del);group.appendChild(row);
+        });
+        host.appendChild(group);
+      });
+    },function(e){$('rosterList').textContent=e && e.message ? e.message : 'Gagal memuat jadwal.';});
+  }
+  function removeRoster(id,button){
+    if(!window.confirm('Hapus penugasan guru piket ini?')) return;
+    button.disabled=true;
+    callServer('deleteDutyRoster',[token,id],function(r){setMessage('rosterMessage',r.message || 'Jadwal dihapus.');loadRoster();},function(e){button.disabled=false;setMessage('rosterMessage',e && e.message ? e.message : 'Gagal menghapus jadwal.');});
+  }
+  $('settingsForm').addEventListener('submit',function(e){
+    e.preventDefault();const b=$('saveSettingsButton');b.disabled=true;b.textContent='Menyimpan...';
+    const data={school_entry_time:$('schoolEntry').value,school_exit_time:$('schoolExit').value,late_tolerance_minutes:$('lateTolerance').value};
+    callServer('saveSchoolSettings',[token,data],function(r){b.disabled=false;b.textContent='Simpan pengaturan';setMessage('settingsMessage',r.message || 'Pengaturan tersimpan.');},function(err){b.disabled=false;b.textContent='Simpan pengaturan';setMessage('settingsMessage',err && err.message ? err.message : 'Gagal menyimpan pengaturan.');});
+  });
+  $('rosterForm').addEventListener('submit',function(e){
+    e.preventDefault();const b=$('addRosterButton');b.disabled=true;b.textContent='Menyimpan...';
+    const data={weekday:$('rosterDay').value,teacher_id:$('rosterTeacher').value};
+    callServer('saveDutyRoster',[token,data],function(r){b.disabled=false;b.textContent='Tambah guru piket';setMessage('rosterMessage',r.message || 'Jadwal tersimpan.');loadRoster();},function(err){b.disabled=false;b.textContent='Tambah guru piket';setMessage('rosterMessage',err && err.message ? err.message : 'Gagal menyimpan jadwal.');});
+  });
   $('loginForm').addEventListener('submit', function(event){
     event.preventDefault();
     const username = $('username').value.trim();
