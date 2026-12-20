@@ -141,7 +141,9 @@ function getAttendanceData(token, dateValue, classValue) {
       status: byStudent[s.student_id] ? byStudent[s.student_id].status : '',
       attendance_id: byStudent[s.student_id] ? byStudent[s.student_id].attendance_id : '',
       check_in_at: byStudent[s.student_id] ? getAttendanceTimeText_(byStudent[s.student_id].check_in_at) : '',
-      check_out_at: byStudent[s.student_id] ? getAttendanceTimeText_(byStudent[s.student_id].check_out_at) : ''
+      check_out_at: byStudent[s.student_id] ? getAttendanceTimeText_(byStudent[s.student_id].check_out_at) : '',
+      has_check_in_photo: !!(byStudent[s.student_id] && byStudent[s.student_id].check_in_photo_id),
+      has_check_out_photo: !!(byStudent[s.student_id] && byStudent[s.student_id].check_out_photo_id)
     })),
     savedCount: existing.length
   };
@@ -430,3 +432,108 @@ function listAttendanceCorrections(token) {
   return {ok:true, corrections:corrections};
 }
 
+
+
+/**
+ * Menyimpan foto bukti untuk peristiwa masuk/keluar yang sudah tercatat.
+ * File tetap privat di folder Drive yang ditentukan melalui Script Properties.
+ */
+function attendancePhotoFolder_() {
+  const folderId = PropertiesService.getScriptProperties().getProperty('ATTENDANCE_PHOTO_FOLDER_ID');
+  if (!folderId) throw new Error('Folder foto belum dikonfigurasi. Atur properti skrip ATTENDANCE_PHOTO_FOLDER_ID.');
+  try {
+    return DriveApp.getFolderById(folderId);
+  } catch (err) {
+    throw new Error('Folder foto tidak dapat diakses oleh akun pemilik aplikasi. Periksa ID dan izin folder.');
+  }
+}
+
+function saveAttendanceEventPhoto(token, attendanceId, eventType, dataUrl) {
+  const auth = requireRole_(token, ['ADMIN', 'GURU']);
+  const id = String(attendanceId || '').trim();
+  const type = String(eventType || '').trim().toUpperCase();
+  if (!id || !['IN', 'OUT'].includes(type)) throw new Error('Identitas absensi atau jenis foto tidak valid.');
+  const match = String(dataUrl || '').match(/^data:(image\\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+  if (!match) throw new Error('Foto harus berformat JPG, PNG, atau WebP.');
+  const mimeType = match[1];
+  const encoded = match[2];
+  if (encoded.length > 7 * 1024 * 1024) throw new Error('Ukuran foto terlalu besar. Gunakan foto maksimal sekitar 5 MB.');
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  let createdFile = null;
+  try {
+    const sh = attendanceSheet_();
+    const row = attendanceRows_().find(a => a.attendance_id === id);
+    if (!row) throw new Error('Catatan absensi tidak ditemukan.');
+    assertAttendanceClassAccess_(auth, row.kelas);
+    const timeValue = type === 'IN' ? row.check_in_at : row.check_out_at;
+    if (!timeValue) throw new Error('Catat waktu absen ' + (type === 'IN' ? 'masuk' : 'keluar') + ' terlebih dahulu.');
+    const photoColumn = type === 'IN' ? 15 : 16;
+    if (sh.getRange(row.row, photoColumn).getValue()) {
+      throw new Error('Foto untuk peristiwa ini sudah tersimpan. Hubungi ADMIN jika perlu menggantinya.');
+    }
+
+    const bytes = Utilities.base64Decode(encoded);
+    const blob = Utilities.newBlob(bytes, mimeType,
+      'Bukti_' + row.tanggal + '_' + row.kelas + '_' + row.student_id + '_' + type + '.jpg');
+    const folder = attendancePhotoFolder_();
+    createdFile = folder.createFile(blob);
+    createdFile.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
+    sh.getRange(row.row, photoColumn).setValue(createdFile.getId());
+    sh.getRange(row.row, 10).setValue(new Date());
+    return {ok:true, message:'Foto bukti berhasil disimpan di folder Drive terbatas.'};
+  } catch (err) {
+    if (createdFile) {
+      try { createdFile.setTrashed(true); } catch (cleanupError) {}
+    }
+    throw err;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function getAttendanceEventPhoto(token, attendanceId, eventType) {
+  const auth = requireRole_(token, ['ADMIN', 'GURU']);
+  const id = String(attendanceId || '').trim();
+  const type = String(eventType || '').trim().toUpperCase();
+  if (!id || !['IN', 'OUT'].includes(type)) throw new Error('Identitas absensi atau jenis foto tidak valid.');
+  const row = attendanceRows_().find(a => a.attendance_id === id);
+  if (!row) throw new Error('Catatan absensi tidak ditemukan.');
+  assertAttendanceClassAccess_(auth, row.kelas);
+  const fileId = type === 'IN' ? row.check_in_photo_id : row.check_out_photo_id;
+  if (!fileId) throw new Error('Foto bukti belum tersedia.');
+  const file = DriveApp.getFileById(fileId);
+  const blob = file.getBlob();
+  const mimeType = blob.getContentType();
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(mimeType)) {
+    throw new Error('Jenis berkas foto tidak didukung.');
+  }
+  const bytes = blob.getBytes();
+  if (bytes.length > 5 * 1024 * 1024) throw new Error('Foto terlalu besar untuk ditampilkan. Hubungi ADMIN.');
+  return {ok:true, dataUrl:'data:' + mimeType + ';base64,' + Utilities.base64Encode(bytes)};
+}
+
+/** Penghapusan foto bukti dibatasi untuk ADMIN; catatan dan waktu absensi tetap utuh. */
+function deleteAttendanceEventPhoto(token, attendanceId, eventType) {
+  requireRole_(token, ['ADMIN']);
+  const id = String(attendanceId || '').trim();
+  const type = String(eventType || '').trim().toUpperCase();
+  if (!id || !['IN', 'OUT'].includes(type)) throw new Error('Identitas absensi atau jenis foto tidak valid.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const sh = attendanceSheet_();
+    const row = attendanceRows_().find(a => a.attendance_id === id);
+    if (!row) throw new Error('Catatan absensi tidak ditemukan.');
+    const photoColumn = type === 'IN' ? 15 : 16;
+    const fileId = type === 'IN' ? row.check_in_photo_id : row.check_out_photo_id;
+    if (!fileId) throw new Error('Foto bukti tidak ditemukan atau sudah dihapus.');
+    DriveApp.getFileById(fileId).setTrashed(true);
+    sh.getRange(row.row, photoColumn).clearContent();
+    sh.getRange(row.row, 10).setValue(new Date());
+    return {ok:true, message:'Foto bukti dihapus. Catatan dan waktu absensi tetap tersimpan.'};
+  } finally {
+    lock.releaseLock();
+  }
+}
