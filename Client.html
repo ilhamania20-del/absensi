@@ -1225,6 +1225,29 @@ $('attendanceTableBody').addEventListener('click', async event => {
     button.disabled = false;
   }
 });
+async function loadAttendanceCorrections() {
+  if (!sessionToken || !currentUser || currentUser.role !== 'ADMIN') return;
+  const button = $('loadAttendanceCorrectionsButton');
+  button.disabled = true;
+  $('attendanceCorrectionsBody').innerHTML = '<tr><td colspan="10" class="empty">Memuat riwayat koreksi...</td></tr>';
+  showMessage($('attendanceCorrectionsMessage'), 'Mengambil riwayat koreksi...');
+  try {
+    const result = await callServer('listAttendanceCorrections', sessionToken);
+    const rows = result.corrections || [];
+    $('attendanceCorrectionsBody').innerHTML = rows.length ? rows.map((r,i) => {
+      const type = r.event_type === 'CORRECT_IN' ? 'Absen Masuk' : 'Absen Keluar';
+      return '<tr><td>'+(i+1)+'</td><td>'+esc(r.tanggal)+'</td><td>'+esc(r.kelas)+'</td><td><b>'+esc(r.nama)+'</b></td><td>'+type+'</td><td>'+esc(r.old_time)+'</td><td>'+esc(r.new_time)+'</td><td>'+esc(r.reason)+'</td><td>'+esc(r.actor_name || r.actor_username)+'</td><td>'+esc(r.corrected_at)+'</td></tr>';
+    }).join('') : '<tr><td colspan="10" class="empty">Belum ada riwayat koreksi absensi.</td></tr>';
+    showMessage($('attendanceCorrectionsMessage'), rows.length+' riwayat koreksi berhasil dimuat.', true);
+  } catch (err) {
+    $('attendanceCorrectionsBody').innerHTML = '<tr><td colspan="10" class="empty">'+esc(err.message)+'</td></tr>';
+    showMessage($('attendanceCorrectionsMessage'), err.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+$('loadAttendanceCorrectionsButton').addEventListener('click', loadAttendanceCorrections);
+
 $('loadAttendanceButton').addEventListener('click', loadAttendance);
 $('attendanceClass').addEventListener('change', loadAttendance);
 $('attendanceDate').addEventListener('change', loadAttendance);
