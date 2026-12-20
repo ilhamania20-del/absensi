@@ -531,6 +531,59 @@ function saveAttendanceEventPhoto(token, attendanceId, eventType, dataUrl) {
   }
 }
 
+/**
+ * Daftar foto bukti untuk panel Folder Foto Absensi.
+ * GURU hanya menerima foto dari kelas yang ditugaskan; ADMIN dapat melihat semua.
+ * Filter opsional: year, month, date, className, student.
+ */
+function listAttendancePhotos(token, filters) {
+  const auth = requireRole_(token, ['ADMIN', 'GURU']);
+  const f = filters && typeof filters === 'object' ? filters : {};
+  const year = String(f.year || '').trim();
+  const month = String(f.month || '').trim();
+  const date = String(f.date || '').trim();
+  const className = String(f.className || '').trim();
+  const studentQuery = String(f.student || '').trim().toLocaleLowerCase('id');
+  if (year && !/^\\d{4}$/.test(year)) throw new Error('Filter tahun tidak valid.');
+  if (month && !/^(0[1-9]|1[0-2])$/.test(month)) throw new Error('Filter bulan tidak valid.');
+  if (date) validateAttendanceDate_(date);
+
+  const allowed = teacherAllowedClasses_(auth);
+  if (allowed && className && !allowed.includes(className)) {
+    throw new Error('Anda tidak memiliki akses ke folder foto kelas ' + className + '.');
+  }
+
+  const results = [];
+  attendanceRows_().forEach(row => {
+    if (allowed && !allowed.includes(row.kelas)) return;
+    if (className && row.kelas !== className) return;
+    if (date && row.tanggal !== date) return;
+    if (year && row.tanggal.slice(0, 4) !== year) return;
+    if (month && row.tanggal.slice(5, 7) !== month) return;
+    if (studentQuery) {
+      const haystack = (row.nama + ' ' + row.nis_nisn).toLocaleLowerCase('id');
+      if (!haystack.includes(studentQuery)) return;
+    }
+    if (row.check_in_photo_id) {
+      results.push({
+        attendance_id: row.attendance_id, tanggal: row.tanggal, kelas: row.kelas,
+        student_id: row.student_id, nama: row.nama, nis_nisn: row.nis_nisn,
+        event_type: 'IN', waktu: getAttendanceTimeText_(row.check_in_at)
+      });
+    }
+    if (row.check_out_photo_id) {
+      results.push({
+        attendance_id: row.attendance_id, tanggal: row.tanggal, kelas: row.kelas,
+        student_id: row.student_id, nama: row.nama, nis_nisn: row.nis_nisn,
+        event_type: 'OUT', waktu: getAttendanceTimeText_(row.check_out_at)
+      });
+    }
+  });
+
+  results.sort((a, b) => (b.tanggal + ' ' + b.waktu).localeCompare(a.tanggal + ' ' + a.waktu));
+  return {ok:true, photos:results.slice(0, 500), total:results.length};
+}
+
 function getAttendanceEventPhoto(token, attendanceId, eventType) {
   const auth = requireRole_(token, ['ADMIN', 'GURU']);
   const id = String(attendanceId || '').trim();
