@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <base target="_top">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ABSENSI SISWA</title>
+  <?!= include('Styles'); ?>
+</head>
+<body>
+  <main class="page">
+    <section id="loginCard" class="panel login">
+      <div class="mark">AS</div>
+      <p class="eyebrow">SMA NEGERI 1 OGODEIDE</p>
+      <h1>ABSENSI SISWA</h1>
+      <p class="muted">Masuk menggunakan akun administrator atau guru yang sudah terdaftar.</p>
+      <form id="loginForm">
+        <label for="username">Username</label>
+        <input id="username" name="username" autocomplete="username" required maxlength="80">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="256">
+        <button id="loginButton" type="submit">Masuk</button>
+      </form>
+      <p id="loginMessage" class="message" role="status"></p>
+      <small class="muted">Akses khusus administrator dan guru.</small>
+    </section>
+
+    <section id="appShell" class="panel hidden">
+      <header class="app-header">
+        <div><p class="eyebrow">SMA NEGERI 1 OGODEIDE</p><h1>ABSENSI SISWA</h1></div>
+        <button id="logoutButton" class="secondary" type="button">Keluar</button>
+      </header>
+      <div class="welcome">
+        <p class="eyebrow">BERHASIL MASUK</p>
+        <h2 id="welcomeName">Pengguna</h2>
+        <p id="welcomeRole" class="muted"></p>
+      </div>
+      <div class="notice">
+        <h3>Fondasi aplikasi baru siap</h3>
+        <p>Autentikasi menggunakan akun yang sudah ada pada Spreadsheet lama. Tahap ini hanya menguji koneksi dan akses akun; data siswa serta riwayat absensi belum diubah.</p>
+      </div>
+      <p id="appMessage" class="message" role="status"></p>
+    </section>
+  </main>
+  <?!= include('Client'); ?>
+</body>
+</html>
