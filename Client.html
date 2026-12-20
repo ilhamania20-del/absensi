@@ -11,12 +11,13 @@ function showMessage(el, text, good) { el.textContent = text || ''; el.style.col
 function activatePage(pageId) {
   document.querySelectorAll('.page-section').forEach(x => x.classList.toggle('hidden', x.id !== pageId));
   document.querySelectorAll('.nav-item').forEach(x => x.classList.toggle('active', x.dataset.page === pageId));
-  $('pageTitle').textContent = pageId === 'studentsPage' ? 'Data Siswa' : (pageId === 'attendancePage' ? 'Absensi Siswa' : (pageId === 'reportsPage' ? 'Rekapitulasi Kehadiran' : (pageId === 'usersPage' ? 'Manajemen Akun' : 'Dashboard')));
+  $('pageTitle').textContent = pageId === 'studentsPage' ? 'Data Siswa' : (pageId === 'attendancePage' ? 'Absensi Siswa' : (pageId === 'photoFolderPage' ? 'Folder Foto Absensi' : (pageId === 'reportsPage' ? 'Rekapitulasi Kehadiran' : (pageId === 'usersPage' ? 'Manajemen Akun' : 'Dashboard'))));
   if (pageId === 'dashboardPage' && currentUser && currentUser.role === 'ADMIN' && sessionToken) {
     callServer('logAdminDashboardAccess', sessionToken).catch(err => console.warn('Audit dashboard gagal:', err.message));
   }
   if (pageId === 'studentsPage') loadStudents();
   if (pageId === 'attendancePage') prepareAttendance();
+  if (pageId === 'photoFolderPage') prepareAttendancePhotoFolder();
   if (pageId === 'reportsPage') prepareReports();
   if (pageId === 'usersPage') { loadUsers(); loadLoginActivity(); loadActiveSessions(); loadAuditActivity(); }
 }
@@ -1420,6 +1421,80 @@ $('attendanceTableBody').addEventListener('click', async event => {
   openAttendancePhotoPicker(studentId, eventType);
   button.disabled = false;
 });
+// Folder Foto Absensi: daftar metadata difilter di server berdasarkan hak akses.
+let attendancePhotoGalleryCache = [];
+async function prepareAttendancePhotoFolder() {
+  if (!sessionToken) return;
+  try {
+    const result = await callServer('listStudentClasses', sessionToken);
+    const classes = result.classes || [];
+    const select = $('photoFilterClass');
+    const previous = select.value;
+    select.innerHTML = '<option value="">Semua kelas yang dapat diakses</option>' +
+      classes.map(c => '<option value="' + esc(c) + '">' + esc(c) + '</option>').join('');
+    if (previous && classes.includes(previous)) select.value = previous;
+    await loadAttendancePhotoFolder();
+  } catch (err) {
+    showMessage($('attendancePhotosMessage'), err.message);
+  }
+}
+async function loadAttendancePhotoFolder() {
+  if (!sessionToken) return;
+  const filters = {
+    year: $('photoFilterYear').value.trim(),
+    month: $('photoFilterMonth').value,
+    date: $('photoFilterDate').value,
+    className: $('photoFilterClass').value,
+    student: $('photoFilterStudent').value.trim()
+  };
+  const button = $('filterAttendancePhotosButton');
+  button.disabled = true;
+  $('attendancePhotoGallery').innerHTML = '<p class="empty">Memuat foto...</p>';
+  showMessage($('attendancePhotosMessage'), 'Memuat daftar foto dari penyimpanan absensi...');
+  try {
+    const result = await callServer('listAttendancePhotos', sessionToken, filters);
+    attendancePhotoGalleryCache = result.photos || [];
+    $('attendancePhotosCount').textContent = (result.total || 0) + ' foto ditemukan' +
+      ((result.total || 0) > attendancePhotoGalleryCache.length ? ' (ditampilkan maksimal 500 foto terbaru)' : '');
+    $('attendancePhotoGallery').innerHTML = attendancePhotoGalleryCache.length
+      ? attendancePhotoGalleryCache.map((p, i) => {
+          const typeLabel = p.event_type === 'IN' ? 'Absen Masuk' : 'Absen Keluar';
+          return '<article class="photo-gallery-card">' +
+            '<div class="photo-gallery-placeholder">▧</div>' +
+            '<div class="photo-gallery-info"><b>' + esc(p.nama) + '</b>' +
+            '<span>' + esc(p.nis_nisn) + ' · ' + esc(p.kelas) + '</span>' +
+            '<span>' + esc(p.tanggal) + ' · ' + esc(p.waktu || '-') + '</span>' +
+            '<span class="photo-event-label">' + typeLabel + '</span>' +
+            '<button type="button" class="outline-btn photo-gallery-view-btn" data-index="' + i + '">Lihat Foto</button></div></article>';
+        }).join('')
+      : '<p class="empty">Belum ada foto yang sesuai dengan filter.</p>';
+    showMessage($('attendancePhotosMessage'), 'Daftar foto berhasil dimuat.', true);
+  } catch (err) {
+    attendancePhotoGalleryCache = [];
+    $('attendancePhotoGallery').innerHTML = '<p class="empty">' + esc(err.message) + '</p>';
+    $('attendancePhotosCount').textContent = 'Daftar foto tidak tersedia.';
+    showMessage($('attendancePhotosMessage'), err.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+$('filterAttendancePhotosButton').addEventListener('click', loadAttendancePhotoFolder);
+$('resetAttendancePhotosButton').addEventListener('click', () => {
+  $('photoFilterYear').value = '';
+  $('photoFilterMonth').value = '';
+  $('photoFilterDate').value = '';
+  $('photoFilterClass').value = '';
+  $('photoFilterStudent').value = '';
+  loadAttendancePhotoFolder();
+});
+$('attendancePhotoGallery').addEventListener('click', async event => {
+  const button = event.target.closest('.photo-gallery-view-btn');
+  if (!button) return;
+  const photo = attendancePhotoGalleryCache[Number(button.dataset.index)];
+  if (!photo) return;
+  await openAttendancePhoto(photo.attendance_id, photo.event_type);
+});
+
 async function loadAttendanceCorrections() {
   if (!sessionToken || !currentUser || currentUser.role !== 'ADMIN') return;
   const button = $('loadAttendanceCorrectionsButton');
