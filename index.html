@@ -78,6 +78,21 @@
         </div>
       </section>
 
+      <section class="content-card admin-only" id="attendanceCorrectionHistoryPanel">
+        <div class="card-heading">
+          <div><h3>Riwayat Koreksi Absensi</h3><p>Catatan perubahan jam masuk dan keluar yang pernah dilakukan.</p></div>
+          <button id="loadAttendanceCorrectionsButton" class="outline-btn" type="button">Muat Riwayat</button>
+        </div>
+        <div id="attendanceCorrectionsMessage" class="inline-message" role="status"></div>
+        <div class="table-wrap">
+          <table class="report-table">
+            <thead><tr><th>No.</th><th>Tanggal</th><th>Kelas</th><th>Nama Siswa</th><th>Jenis</th><th>Jam Sebelum</th><th>Jam Sesudah</th><th>Alasan</th><th>Petugas</th><th>Waktu Koreksi</th></tr></thead>
+            <tbody id="attendanceCorrectionsBody"><tr><td colspan="10" class="empty">Tekan Muat Riwayat untuk melihat catatan koreksi.</td></tr></tbody>
+          </table>
+        </div>
+        <p class="hint-text">Riwayat ditampilkan dari yang terbaru, maksimal 500 koreksi.</p>
+      </section>
+
 
       <section id="reportsPage" class="page-section hidden">
         <div class="content-card">
