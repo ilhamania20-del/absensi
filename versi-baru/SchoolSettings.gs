@@ -83,10 +83,10 @@ function saveSchoolSettings(token, input) {
   const entry = String(data.school_entry_time || '').trim();
   const exit = String(data.school_exit_time || '').trim();
   const toleranceText = String(data.late_tolerance_minutes === undefined ? '' : data.late_tolerance_minutes).trim();
-  if (!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(entry)) throw new Error('Jam masuk harus menggunakan format HH:MM.');
-  if (!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(exit)) throw new Error('Jam pulang harus menggunakan format HH:MM.');
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(entry)) throw new Error('Jam masuk harus menggunakan format HH:MM.');
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(exit)) throw new Error('Jam pulang harus menggunakan format HH:MM.');
   if (entry === exit) throw new Error('Jam masuk dan jam pulang tidak boleh sama.');
-  if (!/^\\d{1,3}$/.test(toleranceText) || Number(toleranceText) > 180) {
+  if (!/^\d{1,3}$/.test(toleranceText) || Number(toleranceText) > 180) {
     throw new Error('Toleransi keterlambatan harus berupa angka 0 sampai 180 menit.');
   }
 
@@ -224,15 +224,15 @@ function deleteDutyRoster(token, rosterId) {
 function checkTeacherDuty(token, dateIso) {
   const auth = requireAuth_(token);
   const dateText = String(dateIso || '').trim();
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(dateText)) throw new Error('Tanggal tidak valid.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateText)) throw new Error('Tanggal tidak valid.');
   const parts = dateText.split('-').map(Number);
-  const date = new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0);
-  if (date.getFullYear() !== parts[0] || date.getMonth() !== parts[1] - 1 || date.getDate() !== parts[2]) {
+  const date = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2], 12, 0, 0));
+  if (date.getUTCFullYear() !== parts[0] || date.getUTCMonth() !== parts[1] - 1 || date.getUTCDate() !== parts[2]) {
     throw new Error('Tanggal tidak valid.');
   }
   if (auth.user.role === 'ADMIN') return {ok:true, allowed:true, reason:'ADMIN', date:dateText};
   if (auth.user.role !== 'GURU') return {ok:true, allowed:false, reason:'ROLE_NOT_ALLOWED', date:dateText};
-  const weekdayIndex = date.getDay();
+  const weekdayIndex = date.getUTCDay();
   const weekday = ['SUNDAY','MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY'][weekdayIndex];
   if (!DUTY_WEEKDAYS.includes(weekday)) return {ok:true, allowed:false, reason:'NOT_A_SCHOOL_DAY', date:dateText};
   const sh = dutyRosterSheet_();
