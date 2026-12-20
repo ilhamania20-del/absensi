@@ -1122,7 +1122,7 @@ async function prepareAttendance() {
     else if (classes.length) $('attendanceClass').value = classes[0];
     if ($('attendanceClass').value) await loadAttendance();
     else {
-      $('attendanceTableBody').innerHTML = '<tr><td colspan="4" class="empty">Belum ada kelas yang dapat diakses pada akun ini.</td></tr>';
+      $('attendanceTableBody').innerHTML = '<tr><td colspan="6" class="empty">Belum ada kelas yang dapat diakses pada akun ini.</td></tr>';
       $('saveAttendanceButton').disabled = true;
     }
   } catch (err) {
@@ -1138,7 +1138,7 @@ async function loadAttendance() {
     return;
   }
   $('loadAttendanceButton').disabled = true;
-  $('attendanceTableBody').innerHTML = '<tr><td colspan="4" class="empty">Memuat daftar siswa...</td></tr>';
+  $('attendanceTableBody').innerHTML = '<tr><td colspan="6" class="empty">Memuat daftar siswa...</td></tr>';
   $('saveAttendanceButton').disabled = true;
   showMessage($('attendanceMessage'), '');
   try {
@@ -1148,7 +1148,7 @@ async function loadAttendance() {
     showMessage($('attendanceMessage'), 'Data absensi berhasil dimuat.', true);
   } catch (err) {
     attendanceCache = [];
-    $('attendanceTableBody').innerHTML = '<tr><td colspan="4" class="empty">' + esc(err.message) + '</td></tr>';
+    $('attendanceTableBody').innerHTML = '<tr><td colspan="6" class="empty">' + esc(err.message) + '</td></tr>';
     $('attendanceCount').textContent = '0 siswa';
     showMessage($('attendanceMessage'), err.message);
   } finally {
@@ -1157,14 +1157,37 @@ async function loadAttendance() {
 }
 function renderAttendance() {
   const options = ['HADIR','SAKIT','IZIN','ALPA'];
+  const isToday = $('attendanceDate').value === localDateValue();
   $('attendanceTableBody').innerHTML = attendanceCache.length ? attendanceCache.map((s,i) => {
     const savedStatus = String(s.status || '').trim().toUpperCase();
     const current = options.includes(savedStatus) ? savedStatus : 'HADIR';
-    return '<tr><td>'+(i+1)+'</td><td>'+esc(s.nis_nisn)+'</td><td><b>'+esc(s.nama)+'</b></td><td><select class="attendance-status" data-attendance-id="'+esc(s.student_id)+'">'+options.map(v => '<option value="'+v+'" '+(current === v ? 'selected' : '')+'>'+v+'</option>').join('')+'</select></td></tr>';
-  }).join('') : '<tr><td colspan="4" class="empty">Tidak ada siswa aktif pada kelas ini.</td></tr>';
+    const inTime = s.check_in_at ? esc(s.check_in_at) : 'Belum';
+    const outTime = s.check_out_at ? esc(s.check_out_at) : 'Belum';
+    return '<tr><td>'+(i+1)+'</td><td>'+esc(s.nis_nisn)+'</td><td><b>'+esc(s.nama)+'</b></td><td><select class="attendance-status" data-attendance-id="'+esc(s.student_id)+'">'+options.map(v => '<option value="'+v+'" '+(current === v ? 'selected' : '')+'>'+v+'</option>').join('')+'</select></td><td><div class="attendance-time">'+inTime+'</div><button type="button" class="outline-btn attendance-event-btn" data-event="IN" data-student-id="'+esc(s.student_id)+'" '+(!isToday || !!s.check_in_at ? 'disabled' : '')+'>Absen Masuk</button></td><td><div class="attendance-time">'+outTime+'</div><button type="button" class="outline-btn attendance-event-btn" data-event="OUT" data-student-id="'+esc(s.student_id)+'" '+(!isToday || !s.check_in_at || !!s.check_out_at ? 'disabled' : '')+'>Absen Keluar</button></td></tr>';
+  }).join('') : '<tr><td colspan="6" class="empty">Tidak ada siswa aktif pada kelas ini.</td></tr>';
   $('attendanceCount').textContent = attendanceCache.length + ' siswa';
   $('saveAttendanceButton').disabled = attendanceCache.length === 0;
 }
+$('attendanceTableBody').addEventListener('click', async event => {
+  const button = event.target.closest('.attendance-event-btn');
+  if (!button || button.disabled) return;
+  const eventType = button.dataset.event;
+  const studentId = button.dataset.studentId;
+  const student = attendanceCache.find(s => s.student_id === studentId);
+  if (!student) return;
+  const actionLabel = eventType === 'IN' ? 'absen masuk' : 'absen keluar';
+  if (!confirm('Catat ' + actionLabel + ' untuk ' + student.nama + ' sekarang? Waktu akan diambil otomatis oleh sistem.')) return;
+  button.disabled = true;
+  showMessage($('attendanceMessage'), 'Mencatat ' + actionLabel + '...');
+  try {
+    const result = await callServer('recordAttendanceEvent', sessionToken, $('attendanceDate').value, $('attendanceClass').value, studentId, eventType);
+    showMessage($('attendanceMessage'), result.message || 'Waktu absensi berhasil dicatat.', true);
+    await loadAttendance();
+  } catch (err) {
+    showMessage($('attendanceMessage'), err.message);
+    button.disabled = false;
+  }
+});
 $('loadAttendanceButton').addEventListener('click', loadAttendance);
 $('attendanceClass').addEventListener('change', loadAttendance);
 $('attendanceDate').addEventListener('change', loadAttendance);
