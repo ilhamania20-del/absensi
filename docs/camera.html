@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Kamera Absensi - SMA Negeri 1 Ogodeide</title>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;background:#f3f6fb;color:#182230;font-family:Arial,sans-serif}
+    main{width:min(760px,calc(100% - 28px));margin:28px auto;background:#fff;border:1px solid #e4e9f0;border-radius:18px;padding:22px;box-shadow:0 12px 35px rgba(20,35,60,.08)}
+    h1{font-size:22px;margin:0 0 8px}
+    p{line-height:1.5;color:#526071}
+    video,img{display:block;width:100%;max-height:65vh;min-height:220px;object-fit:contain;background:#111;border-radius:12px;margin:16px 0}
+    img{background:#f0f2f5}
+    .actions{display:flex;gap:10px;flex-wrap:wrap}
+    button{border:0;border-radius:10px;padding:12px 16px;font-size:15px;font-weight:700;cursor:pointer;background:#1459c7;color:white}
+    button.secondary{background:#e8edf5;color:#243247}
+    button:disabled{opacity:.55;cursor:not-allowed}
+    #status{min-height:24px;font-weight:600}
+    .hidden{display:none!important}
+    .note{font-size:13px}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Kamera Foto Absensi</h1>
+    <p>Arahkan kamera ke siswa. Foto hanya akan dikirim ke aplikasi ABSENSI SISWA setelah tombol Gunakan Foto ditekan.</p>
+    <p id="status" role="status">Menyiapkan kamera...</p>
+    <video id="video" autoplay playsinline muted></video>
+    <img id="preview" class="hidden" alt="Pratinjau foto absensi">
+    <div class="actions">
+      <button id="capture" disabled>Ambil Foto</button>
+      <button id="retake" class="secondary hidden">Ambil Ulang</button>
+      <button id="send" class="hidden">Gunakan Foto</button>
+      <button id="cancel" class="secondary" type="button">Tutup Kamera</button>
+    </div>
+    <p class="note">Kamera hanya aktif selama halaman ini terbuka. Tutup halaman setelah selesai.</p>
+  </main>
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const nonce = params.get('nonce') || '';
+  const parentOrigin = params.get('parentOrigin') || '';
+  const video = document.getElementById('video');
+  const preview = document.getElementById('preview');
+  const status = document.getElementById('status');
+  const capture = document.getElementById('capture');
+  const retake = document.getElementById('retake');
+  const send = document.getElementById('send');
+  const cancel = document.getElementById('cancel');
+  let stream = null;
+  let photoDataUrl = '';
+  let waitingForResult = false;
+
+  function setStatus(message, error) {
+    status.textContent = message;
+    status.style.color = error ? '#b42318' : '#16804a';
+  }
+  function stopCamera() {
+    if (stream) stream.getTracks().forEach(track => track.stop());
+    stream = null;
+    video.srcObject = null;
+    capture.disabled = true;
+  }
+  async function startCamera() {
+    if (!nonce || !parentOrigin || !window.opener) {
+      setStatus('Halaman kamera harus dibuka dari tombol absensi aplikasi. Tutup halaman ini dan ulangi dari aplikasi.', true);
+      return;
+    }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 1600 }, height: { ideal: 1200 } },
+        audio: false
+      });
+      video.srcObject = stream;
+      await video.play();
+      capture.disabled = false;
+      setStatus('Kamera siap. Ambil foto siswa.', false);
+    } catch (error) {
+      const detail = error && error.name ? error.name : 'UnknownError';
+      setStatus('Kamera tidak dapat dibuka (' + detail + '). Periksa izin kamera browser dan pastikan kamera tidak digunakan aplikasi lain.', true);
+    }
+  }
+  function sendToParent(data) {
+    if (!window.opener || !parentOrigin) {
+      setStatus('Jendela aplikasi utama tidak ditemukan. Tutup halaman ini dan ulangi.', true);
+      return;
+    }
+    window.opener.postMessage(data, parentOrigin);
+  }
+
+  capture.addEventListener('click', () => {
+    if (!video.videoWidth || !video.videoHeight) {
+      setStatus('Kamera belum siap. Tunggu sebentar lalu coba lagi.', true);
+      return;
+    }
+    const maxSide = 1600;
+    const scale = Math.min(1, maxSide / Math.max(video.videoWidth, video.videoHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+    canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+    photoDataUrl = canvas.toDataURL('image/jpeg', 0.78);
+    preview.src = photoDataUrl;
+    preview.classList.remove('hidden');
+    video.classList.add('hidden');
+    capture.classList.add('hidden');
+    retake.classList.remove('hidden');
+    send.classList.remove('hidden');
+    setStatus('Periksa foto. Jika sudah sesuai, tekan Gunakan Foto.', false);
+  });
+
+  retake.addEventListener('click', () => {
+    if (waitingForResult) return;
+    photoDataUrl = '';
+    preview.removeAttribute('src');
+    preview.classList.add('hidden');
+    video.classList.remove('hidden');
+    capture.classList.remove('hidden');
+    retake.classList.add('hidden');
+    send.classList.add('hidden');
+    setStatus('Silakan ambil foto kembali.', false);
+  });
+
+  send.addEventListener('click', () => {
+    if (!photoDataUrl || waitingForResult) return;
+    waitingForResult = true;
+    send.disabled = true;
+    retake.disabled = true;
+    setStatus('Mengirim foto ke aplikasi absensi...', false);
+    sendToParent({ type: 'ABSENSI_PHOTO_CAPTURED', nonce, dataUrl: photoDataUrl });
+  });
+
+  window.addEventListener('message', event => {
+    if (event.source !== window.opener || !event.data || event.data.nonce !== nonce) return;
+    if (event.data.type !== 'ABSENSI_PHOTO_RESULT') return;
+    waitingForResult = false;
+    if (event.data.ok) {
+      setStatus(event.data.message || 'Foto dan absensi berhasil disimpan. Halaman akan ditutup.', false);
+      stopCamera();
+      setTimeout(() => window.close(), 900);
+    } else {
+      send.disabled = false;
+      retake.disabled = false;
+      setStatus(event.data.message || 'Foto belum berhasil disimpan. Silakan coba lagi.', true);
+    }
+  });
+
+  cancel.addEventListener('click', () => {
+    stopCamera();
+    setStatus('Kamera ditutup. Silakan kembali ke aplikasi absensi.', false);
+    setTimeout(() => window.close(), 300);
+  });
+  window.addEventListener('beforeunload', stopCamera);
+  startCamera();
+})();
+</script>
+</body>
+</html>
