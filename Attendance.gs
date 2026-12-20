@@ -453,7 +453,7 @@ function saveAttendanceEventPhoto(token, attendanceId, eventType, dataUrl) {
   const id = String(attendanceId || '').trim();
   const type = String(eventType || '').trim().toUpperCase();
   if (!id || !['IN', 'OUT'].includes(type)) throw new Error('Identitas absensi atau jenis foto tidak valid.');
-  const match = String(dataUrl || '').match(/^data:(image\\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+  const match = String(dataUrl || '').match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
   if (!match) throw new Error('Foto harus berformat JPG, PNG, atau WebP.');
   const mimeType = match[1];
   const encoded = match[2];
