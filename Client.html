@@ -1180,9 +1180,128 @@ let viewingPhotoEventType = '';
 function openAttendancePhotoPicker(attendanceId, eventType) {
   pendingPhotoAttendanceId = attendanceId;
   pendingPhotoEventType = eventType;
+  const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+  if (!isMobileDevice && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+    openAttendanceWebcam();
+    return;
+  }
   $('attendancePhotoInput').value = '';
   $('attendancePhotoInput').click();
 }
+
+let attendanceCameraStream = null;
+let capturedAttendancePhotoDataUrl = '';
+
+async function openAttendanceWebcam() {
+  const modal = $('attendanceWebcamModal');
+  const video = $('attendanceWebcamVideo');
+  const preview = $('attendanceWebcamPreview');
+  const message = $('attendanceWebcamMessage');
+  capturedAttendancePhotoDataUrl = '';
+  preview.classList.add('hidden');
+  video.classList.remove('hidden');
+  $('captureAttendanceWebcamButton').classList.remove('hidden');
+  $('retakeAttendanceWebcamButton').classList.add('hidden');
+  $('useAttendanceWebcamPhotoButton').classList.add('hidden');
+  message.textContent = 'Meminta izin kamera laptop...';
+  modal.classList.remove('hidden');
+  try {
+    attendanceCameraStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } },
+      audio: false
+    });
+    video.srcObject = attendanceCameraStream;
+    await video.play();
+    message.textContent = 'Posisikan siswa di depan kamera, lalu klik Ambil Foto.';
+  } catch (err) {
+    stopAttendanceWebcam();
+    modal.classList.add('hidden');
+    const detail = err && err.name === 'NotAllowedError'
+      ? 'Izin kamera ditolak. Izinkan kamera untuk situs aplikasi ini melalui pengaturan browser.'
+      : err && err.name === 'NotFoundError'
+        ? 'Kamera laptop tidak ditemukan. Periksa apakah webcam tersedia dan tidak sedang digunakan aplikasi lain.'
+        : 'Kamera tidak dapat dibuka. Pastikan aplikasi dibuka melalui HTTPS dan izin kamera diaktifkan.';
+    showMessage($('attendanceMessage'), detail);
+  }
+}
+
+function stopAttendanceWebcam() {
+  if (attendanceCameraStream) {
+    attendanceCameraStream.getTracks().forEach(track => track.stop());
+    attendanceCameraStream = null;
+  }
+  const video = $('attendanceWebcamVideo');
+  if (video) video.srcObject = null;
+}
+
+function closeAttendanceWebcam() {
+  stopAttendanceWebcam();
+  capturedAttendancePhotoDataUrl = '';
+  $('attendanceWebcamModal').classList.add('hidden');
+}
+
+$('captureAttendanceWebcamButton').addEventListener('click', () => {
+  const video = $('attendanceWebcamVideo');
+  if (!video.videoWidth || !video.videoHeight) {
+    $('attendanceWebcamMessage').textContent = 'Kamera belum siap. Tunggu sebentar lalu coba lagi.';
+    return;
+  }
+  const maxSide = 1600;
+  const scale = Math.min(1, maxSide / Math.max(video.videoWidth, video.videoHeight));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+  canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+  canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+  capturedAttendancePhotoDataUrl = canvas.toDataURL('image/jpeg', 0.78);
+  $('attendanceWebcamPreview').src = capturedAttendancePhotoDataUrl;
+  $('attendanceWebcamPreview').classList.remove('hidden');
+  video.classList.add('hidden');
+  $('captureAttendanceWebcamButton').classList.add('hidden');
+  $('retakeAttendanceWebcamButton').classList.remove('hidden');
+  $('useAttendanceWebcamPhotoButton').classList.remove('hidden');
+  $('attendanceWebcamMessage').textContent = 'Periksa hasil foto. Pilih Gunakan Foto atau Ambil Ulang.';
+});
+
+$('retakeAttendanceWebcamButton').addEventListener('click', () => {
+  capturedAttendancePhotoDataUrl = '';
+  $('attendanceWebcamPreview').classList.add('hidden');
+  $('attendanceWebcamVideo').classList.remove('hidden');
+  $('captureAttendanceWebcamButton').classList.remove('hidden');
+  $('retakeAttendanceWebcamButton').classList.add('hidden');
+  $('useAttendanceWebcamPhotoButton').classList.add('hidden');
+  $('attendanceWebcamMessage').textContent = 'Silakan ambil foto kembali.';
+});
+
+async function uploadAttendancePhotoDataUrl(dataUrl) {
+  if (!pendingPhotoAttendanceId || !pendingPhotoEventType) throw new Error('Data absensi foto tidak ditemukan. Silakan ulangi.');
+  if (!confirm('Simpan foto bukti absensi ini ke folder Drive sekolah? Pastikan foto siswa diambil sesuai kebijakan sekolah.')) return;
+  showMessage($('attendanceMessage'), 'Mengunggah foto bukti...');
+  await callServer('saveAttendanceEventPhoto', sessionToken, pendingPhotoAttendanceId, pendingPhotoEventType, dataUrl);
+  showMessage($('attendanceMessage'), 'Foto bukti berhasil disimpan.', true);
+  closeAttendanceWebcam();
+  pendingPhotoAttendanceId = '';
+  pendingPhotoEventType = '';
+  await loadAttendance();
+}
+
+$('useAttendanceWebcamPhotoButton').addEventListener('click', async () => {
+  if (!capturedAttendancePhotoDataUrl) return;
+  const button = $('useAttendanceWebcamPhotoButton');
+  button.disabled = true;
+  try {
+    await uploadAttendancePhotoDataUrl(capturedAttendancePhotoDataUrl);
+  } catch (err) {
+    $('attendanceWebcamMessage').textContent = err.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+document.querySelectorAll('[data-close-attendance-webcam]').forEach(el => el.addEventListener('click', () => {
+  closeAttendanceWebcam();
+  pendingPhotoAttendanceId = '';
+  pendingPhotoEventType = '';
+}));
 
 function resizeAttendancePhoto(file) {
   return new Promise((resolve, reject) => {
@@ -1216,11 +1335,7 @@ $('attendancePhotoInput').addEventListener('change', async () => {
   try {
     showMessage($('attendanceMessage'), 'Menyiapkan foto...');
     const dataUrl = await resizeAttendancePhoto(file);
-    if (!confirm('Simpan foto bukti absensi ini ke folder Drive sekolah? Pastikan foto siswa diambil sesuai kebijakan sekolah.')) return;
-    showMessage($('attendanceMessage'), 'Mengunggah foto bukti...');
-    await callServer('saveAttendanceEventPhoto', sessionToken, pendingPhotoAttendanceId, pendingPhotoEventType, dataUrl);
-    showMessage($('attendanceMessage'), 'Foto bukti berhasil disimpan.', true);
-    await loadAttendance();
+    await uploadAttendancePhotoDataUrl(dataUrl);
   } catch (err) {
     showMessage($('attendanceMessage'), err.message);
   } finally {
