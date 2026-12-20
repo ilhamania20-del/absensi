@@ -6,7 +6,7 @@
   function showApp(user){
     $('loginCard').classList.add('hidden');
     $('appShell').classList.remove('hidden');
-    $('welcomeName').textContent = user.nama_lengkap || user.username || 'Pengguna';
+    $('welcomeName').textContent = user.name || user.nama_lengkap || user.username || 'Pengguna';
     $('welcomeRole').textContent = 'Peran: ' + (user.role || '-') + (user.username ? ' · Username: ' + user.username : '');
   }
   function showLogin(message){
