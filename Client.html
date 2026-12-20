@@ -1164,13 +1164,122 @@ function renderAttendance() {
     const inTime = s.check_in_at ? esc(s.check_in_at) : 'Belum';
     const outTime = s.check_out_at ? esc(s.check_out_at) : 'Belum';
     const inCorrection = s.check_in_at && s.attendance_id ? '<button type="button" class="outline-btn attendance-correct-btn" data-event="IN" data-attendance-id="'+esc(s.attendance_id)+'" data-current-time="'+esc(String(s.check_in_at).slice(0,5))+'">Koreksi jam</button>' : '';
+    const inPhoto = s.check_in_at && s.attendance_id ? (s.has_check_in_photo ? '<button type="button" class="outline-btn attendance-photo-view-btn" data-event="IN" data-attendance-id="'+esc(s.attendance_id)+'">Lihat Foto Masuk</button>' : '<button type="button" class="outline-btn attendance-photo-capture-btn" data-event="IN" data-attendance-id="'+esc(s.attendance_id)+'">Ambil Foto Masuk</button>') : '';
+    const outPhoto = s.check_out_at && s.attendance_id ? (s.has_check_out_photo ? '<button type="button" class="outline-btn attendance-photo-view-btn" data-event="OUT" data-attendance-id="'+esc(s.attendance_id)+'">Lihat Foto Keluar</button>' : '<button type="button" class="outline-btn attendance-photo-capture-btn" data-event="OUT" data-attendance-id="'+esc(s.attendance_id)+'">Ambil Foto Keluar</button>') : ''; 
     const outCorrection = s.check_out_at && s.attendance_id ? '<button type="button" class="outline-btn attendance-correct-btn" data-event="OUT" data-attendance-id="'+esc(s.attendance_id)+'" data-current-time="'+esc(String(s.check_out_at).slice(0,5))+'">Koreksi jam</button>' : '';
-    return '<tr><td>'+(i+1)+'</td><td>'+esc(s.nis_nisn)+'</td><td><b>'+esc(s.nama)+'</b></td><td><select class="attendance-status" data-attendance-id="'+esc(s.student_id)+'">'+options.map(v => '<option value="'+v+'" '+(current === v ? 'selected' : '')+'>'+v+'</option>').join('')+'</select></td><td><div class="attendance-time">'+inTime+'</div>'+inCorrection+'<button type="button" class="outline-btn attendance-event-btn" data-event="IN" data-student-id="'+esc(s.student_id)+'" '+(!isToday || !!s.check_in_at ? 'disabled' : '')+'>Absen Masuk</button></td><td><div class="attendance-time">'+outTime+'</div>'+outCorrection+'<button type="button" class="outline-btn attendance-event-btn" data-event="OUT" data-student-id="'+esc(s.student_id)+'" '+(!isToday || !s.check_in_at || !!s.check_out_at ? 'disabled' : '')+'>Absen Keluar</button></td></tr>';
+    return '<tr><td>'+(i+1)+'</td><td>'+esc(s.nis_nisn)+'</td><td><b>'+esc(s.nama)+'</b></td><td><select class="attendance-status" data-attendance-id="'+esc(s.student_id)+'">'+options.map(v => '<option value="'+v+'" '+(current === v ? 'selected' : '')+'>'+v+'</option>').join('')+'</select></td><td><div class="attendance-time">'+inTime+'</div>'+inCorrection+inPhoto+'<button type="button" class="outline-btn attendance-event-btn" data-event="IN" data-student-id="'+esc(s.student_id)+'" '+(!isToday || !!s.check_in_at ? 'disabled' : '')+'>Absen Masuk</button></td><td><div class="attendance-time">'+outTime+'</div>'+outCorrection+outPhoto+'<button type="button" class="outline-btn attendance-event-btn" data-event="OUT" data-student-id="'+esc(s.student_id)+'" '+(!isToday || !s.check_in_at || !!s.check_out_at ? 'disabled' : '')+'>Absen Keluar</button></td></tr>';
   }).join('') : '<tr><td colspan="6" class="empty">Tidak ada siswa aktif pada kelas ini.</td></tr>';
   $('attendanceCount').textContent = attendanceCache.length + ' siswa';
   $('saveAttendanceButton').disabled = attendanceCache.length === 0;
 }
+let pendingPhotoAttendanceId = '';
+let pendingPhotoEventType = '';
+let viewingPhotoAttendanceId = '';
+let viewingPhotoEventType = '';
+
+function openAttendancePhotoPicker(attendanceId, eventType) {
+  pendingPhotoAttendanceId = attendanceId;
+  pendingPhotoEventType = eventType;
+  $('attendancePhotoInput').value = '';
+  $('attendancePhotoInput').click();
+}
+
+function resizeAttendancePhoto(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Foto gagal dibaca.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Berkas foto tidak dapat dibuka.'));
+      img.onload = () => {
+        const maxSide = 1600;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.78));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+$('attendancePhotoInput').addEventListener('change', async () => {
+  const file = $('attendancePhotoInput').files && $('attendancePhotoInput').files[0];
+  if (!file || !pendingPhotoAttendanceId || !pendingPhotoEventType) return;
+  if (!file.type.startsWith('image/')) {
+    showMessage($('attendanceMessage'), 'Pilih berkas foto yang valid.');
+    return;
+  }
+  try {
+    showMessage($('attendanceMessage'), 'Menyiapkan foto...');
+    const dataUrl = await resizeAttendancePhoto(file);
+    if (!confirm('Simpan foto bukti absensi ini ke folder Drive sekolah? Pastikan foto siswa diambil sesuai kebijakan sekolah.')) return;
+    showMessage($('attendanceMessage'), 'Mengunggah foto bukti...');
+    await callServer('saveAttendanceEventPhoto', sessionToken, pendingPhotoAttendanceId, pendingPhotoEventType, dataUrl);
+    showMessage($('attendanceMessage'), 'Foto bukti berhasil disimpan.', true);
+    await loadAttendance();
+  } catch (err) {
+    showMessage($('attendanceMessage'), err.message);
+  } finally {
+    pendingPhotoAttendanceId = '';
+    pendingPhotoEventType = '';
+    $('attendancePhotoInput').value = '';
+  }
+});
+
+async function openAttendancePhoto(attendanceId, eventType) {
+  viewingPhotoAttendanceId = attendanceId;
+  viewingPhotoEventType = eventType;
+  $('attendancePhotoTitle').textContent = eventType === 'IN' ? 'Foto Bukti Absen Masuk' : 'Foto Bukti Absen Keluar';
+  $('attendancePhotoImage').removeAttribute('src');
+  $('attendancePhotoMessage').textContent = 'Memuat foto...';
+  $('deleteAttendancePhotoButton').classList.toggle('hidden', !currentUser || currentUser.role !== 'ADMIN');
+  $('attendancePhotoModal').classList.remove('hidden');
+  try {
+    const result = await callServer('getAttendanceEventPhoto', sessionToken, attendanceId, eventType);
+    $('attendancePhotoImage').src = result.dataUrl;
+    $('attendancePhotoMessage').textContent = '';
+  } catch (err) {
+    $('attendancePhotoMessage').textContent = err.message;
+  }
+}
+function closeAttendancePhoto() {
+  $('attendancePhotoModal').classList.add('hidden');
+  $('attendancePhotoImage').removeAttribute('src');
+  viewingPhotoAttendanceId = '';
+  viewingPhotoEventType = '';
+}
+document.querySelectorAll('[data-close-attendance-photo]').forEach(el => el.addEventListener('click', closeAttendancePhoto));
+$('deleteAttendancePhotoButton').addEventListener('click', async () => {
+  if (!viewingPhotoAttendanceId || !viewingPhotoEventType || !currentUser || currentUser.role !== 'ADMIN') return;
+  if (!confirm('Hapus foto bukti ini dari Drive? Catatan dan waktu absensi tetap dipertahankan.')) return;
+  const button = $('deleteAttendancePhotoButton');
+  button.disabled = true;
+  try {
+    const result = await callServer('deleteAttendanceEventPhoto', sessionToken, viewingPhotoAttendanceId, viewingPhotoEventType);
+    closeAttendancePhoto();
+    showMessage($('attendanceMessage'), result.message || 'Foto bukti dihapus.', true);
+    await loadAttendance();
+  } catch (err) {
+    $('attendancePhotoMessage').textContent = err.message;
+  } finally { button.disabled = false; }
+});
+
 $('attendanceTableBody').addEventListener('click', async event => {
+  const capturePhotoButton = event.target.closest('.attendance-photo-capture-btn');
+  if (capturePhotoButton) {
+    openAttendancePhotoPicker(capturePhotoButton.dataset.attendanceId, capturePhotoButton.dataset.event);
+    return;
+  }
+  const viewPhotoButton = event.target.closest('.attendance-photo-view-btn');
+  if (viewPhotoButton) {
+    await openAttendancePhoto(viewPhotoButton.dataset.attendanceId, viewPhotoButton.dataset.event);
+    return;
+  }
+
   const correctionButton = event.target.closest('.attendance-correct-btn');
   if (correctionButton) {
     const eventType = correctionButton.dataset.event;
