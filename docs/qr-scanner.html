@@ -4,116 +4,67 @@
 <meta name="referrer" content="no-referrer">
 <title>Pemindai QR Absensi - SMA Negeri 1 Ogodeide</title>
 <style>
-*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#eef3f9;color:#172b4d;font-family:Arial,sans-serif}
-main{width:min(760px,calc(100% - 28px));margin:28px auto;background:#fff;border:1px solid #dce5f0;border-radius:18px;padding:22px;box-shadow:0 14px 38px rgba(20,42,75,.09)}
-h1{font-size:22px;margin:0 0 8px}p{line-height:1.5;color:#52647a}
-#reader{width:100%;min-height:260px;margin:18px 0;border-radius:12px;overflow:hidden;background:#101827}
-video{display:block;width:100%;max-height:62vh;object-fit:cover}
-.actions{display:flex;gap:10px;flex-wrap:wrap}button{border:0;border-radius:10px;padding:12px 16px;font-size:15px;font-weight:700;cursor:pointer;background:#1558c0;color:#fff}
-button.secondary{background:#e8eef6;color:#263b59}button:disabled{opacity:.55;cursor:not-allowed}#status{min-height:24px;font-weight:600;color:#16804a}.note{font-size:13px}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#edf3f9;color:#17324f;font-family:Arial,sans-serif}
+main{width:min(820px,calc(100% - 24px));margin:20px auto;background:#fff;border:1px solid #dce6f0;border-radius:22px;padding:clamp(16px,3vw,26px);box-shadow:0 18px 46px rgba(20,42,75,.1)}
+.kicker{color:#168c87;font-size:10px;font-weight:800;letter-spacing:1.5px}h1{font-size:24px;margin:8px 0}p{line-height:1.55;color:#61748b;font-size:13px}
+#camera{position:relative;overflow:hidden;display:grid;place-items:center;min-height:260px;margin:18px 0;border-radius:17px;background:#101d30}
+video{display:block;width:100%;max-height:62vh;object-fit:contain}#placeholder{padding:30px;color:#c5d3e2;text-align:center}
+.actions{display:flex;gap:10px;flex-wrap:wrap}button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;border:0;border-radius:12px;padding:0 17px;font-size:13px;font-weight:800;cursor:pointer;background:linear-gradient(105deg,#1d55c7,#267bd5 65%,#0b998f);color:#fff}
+button.secondary{background:#edf2f8;color:#29435f}button.capture{flex:1;min-width:220px;background:linear-gradient(105deg,#0b8b83,#16a58d)}button:disabled{opacity:.5;cursor:not-allowed}
+#status{min-height:22px;margin:12px 0;color:#13816d;font-weight:700;font-size:12px}.note{font-size:11px;color:#8795a7}
+@media(max-width:520px){.actions{display:grid}.actions button{width:100%}}
 </style></head><body><main>
-<h1>Pemindai QR Absensi</h1>
-<p>Arahkan kamera ke QR Code siswa. Setelah kode terbaca, hasilnya dikirim kembali ke aplikasi absensi untuk pemeriksaan identitas siswa.</p>
-<p id="status" role="status">Menyiapkan pemindai...</p><div id="reader"></div>
-<div class="actions"><button id="start" type="button">Mulai Kamera</button><button id="stop" class="secondary" type="button" disabled>Hentikan Kamera</button><button id="choosePhoto" class="secondary" type="button">Pilih Foto QR dari Laptop</button><button id="close" class="secondary" type="button">Tutup</button><input id="qrPhoto" type="file" accept="image/*" capture="environment" hidden></div>
-<p class="note">Jika kamera laptop tidak dapat dipakai langsung, ambil foto QR menggunakan aplikasi kamera laptop atau perangkat lain, lalu pilih file fotonya di sini. Pemindai akan membaca QR dari foto tersebut.</p>
-<p class="note">Halaman ini hanya membaca QR Code. Data kehadiran tetap diperiksa dan disimpan oleh aplikasi utama.</p>
+<span class="kicker">SMA NEGERI 1 OGODEIDE · ABSENSI DIGITAL</span>
+<h1>Pemindai QR melalui kamera laptop</h1>
+<p>Tekan <b>Mulai Kamera</b>, arahkan QR Code siswa ke kamera, lalu tekan <b>Ambil Gambar &amp; Pindai</b>. Sistem akan membaca QR dari gambar yang diambil dan mengirim identitasnya ke aplikasi.</p>
+<p id="status" role="status">Pemindai siap. Tekan Mulai Kamera.</p>
+<div id="camera"><div id="placeholder">Pratinjau kamera akan tampil di sini.</div></div>
+<div class="actions"><button id="start" type="button">Mulai Kamera</button><button id="capture" class="capture" type="button" disabled>Ambil Gambar &amp; Pindai QR</button><button id="stop" class="secondary" type="button" disabled>Hentikan Kamera</button><button id="close" class="secondary" type="button">Tutup</button></div>
+<p class="note">Tidak perlu memilih atau mengunggah file foto dari laptop. Tombol ambil gambar menggunakan kamera yang sedang aktif.</p>
 </main><script>
 (() => {
 const params=new URLSearchParams(location.search),nonce=params.get('nonce')||'',parentOrigin=params.get('parentOrigin')||'';
-const status=document.getElementById('status'),startButton=document.getElementById('start'),stopButton=document.getElementById('stop'),reader=document.getElementById('reader'),photoButton=document.getElementById('choosePhoto'),photoInput=document.getElementById('qrPhoto');
-let stream=null,video=null,detector=null,raf=0,scanner=null,running=false,sent=false,mode='native',nativeStartedAt=0;
-function setStatus(message,error){status.textContent=message;status.style.color=error?'#b42318':'#16804a';}
+const status=document.getElementById('status'),startButton=document.getElementById('start'),captureButton=document.getElementById('capture'),stopButton=document.getElementById('stop'),camera=document.getElementById('camera');
+let stream=null,video=null,detector=null,scanner=null,busy=false,sent=false;
+function setStatus(message,error){status.textContent=message;status.style.color=error?'#b42318':'#13816d';}
 function validParent(){if(!nonce||!parentOrigin||!window.opener)return false;try{const u=new URL(parentOrigin);return u.protocol==='https:'&&(u.hostname==='script.google.com'||u.hostname==='script.googleusercontent.com'||u.hostname.endsWith('-script.googleusercontent.com'));}catch(e){return false;}}
-async function stopCamera(){
-running=false;if(raf)clearTimeout(raf);raf=0;
-if(stream){stream.getTracks().forEach(track=>track.stop());stream=null;}
-if(video){video.srcObject=null;video.remove();video=null;}
-if(scanner){try{await scanner.stop();}catch(e){}scanner.clear();scanner=null;}
-stopButton.disabled=true;startButton.disabled=sent;
-}
-async function sendCode(code){
-if(sent)return;sent=true;await stopCamera();
-try{window.opener.postMessage({type:'ABSENSI_QR_DECODED',nonce:nonce,code:String(code||'')},parentOrigin);setStatus('QR Code terbaca. Kembali ke aplikasi absensi...',false);setTimeout(()=>window.close(),650);}
-catch(e){sent=false;setStatus('Kode terbaca, tetapi tidak dapat dikirim ke aplikasi. Tutup dan coba lagi.',true);startButton.disabled=false;}
-}
-async function startFallback(){
-if(!running||sent)return;
-running=false;
-if(raf)clearTimeout(raf);raf=0;
-if(stream){stream.getTracks().forEach(track=>track.stop());stream=null;}
-if(video){video.srcObject=null;video.remove();video=null;}
-setStatus('Mengaktifkan pemindai cadangan...',false);
-try{
-if(!window.Html5Qrcode){
-await new Promise((resolve,reject)=>{
-const script=document.createElement('script');
-script.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js';
-script.onload=resolve;script.onerror=()=>reject(new Error('Pustaka pemindai cadangan gagal dimuat.'));
-document.head.appendChild(script);
-});
-}
-if(sent)return;
-scanner=new Html5Qrcode('reader');
-await scanner.start({facingMode:'environment'},{fps:8,qrbox:{width:280,height:280},aspectRatio:1},sendCode,()=>{});
-running=true;mode='fallback';stopButton.disabled=false;
-setStatus('Kamera aktif. Arahkan QR Code ke tengah bingkai.',false);
-}catch(error){
-startButton.disabled=false;stopButton.disabled=true;
-setStatus((error&&error.message)||'Pemindai QR gagal dijalankan.',true);
-}
-}
-async function scanNative(){
-if(!running||sent||!detector||!video)return;
-try{
-const results=await detector.detect(video);
-if(results&&results.length&&results[0].rawValue){await sendCode(results[0].rawValue);return;}
-}catch(error){
-await startFallback();return;
-}
-if(Date.now()-nativeStartedAt>6500){await startFallback();return;}
-if(running)raf=setTimeout(scanNative,180);
-}
-async function scanPhoto(file){
-if(!file||sent)return;
-photoButton.disabled=true;startButton.disabled=true;setStatus('Membaca QR Code dari foto...',false);
-try{
-if(!window.Html5Qrcode){await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js';script.onload=resolve;script.onerror=()=>reject(new Error('Pustaka pembaca QR gagal dimuat.'));document.head.appendChild(script);});}
-const decoder=new Html5Qrcode('reader');
-const code=await decoder.scanFile(file,true);
-try{decoder.clear();}catch(e){}
-if(!code)throw new Error('QR Code tidak ditemukan pada foto. Coba foto yang lebih jelas dan tidak terpotong.');
-await sendCode(code);
-}catch(error){setStatus((error&&error.message)||'Foto gagal dibaca. Coba foto lain.',true);photoButton.disabled=false;startButton.disabled=false;}
-finally{photoInput.value='';}
-}
+async function stopCamera(){if(stream){stream.getTracks().forEach(track=>track.stop());stream=null;}if(video){video.pause();video.srcObject=null;video.remove();video=null;}captureButton.disabled=true;stopButton.disabled=true;startButton.disabled=sent;}
+async function sendCode(code){if(sent)return;sent=true;await stopCamera();try{window.opener.postMessage({type:'ABSENSI_QR_DECODED',nonce,code:String(code||'')},parentOrigin);setStatus('QR terbaca. Identitas siswa sedang dibuka di aplikasi...',false);setTimeout(()=>window.close(),700);}catch(e){sent=false;startButton.disabled=false;setStatus('QR terbaca, tetapi tidak dapat dikirim ke aplikasi. Coba lagi.',true);}}
+async function loadFallback(){if(scanner)return;setStatus('Menyiapkan pembaca QR cadangan...',false);await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js';script.onload=resolve;script.onerror=()=>reject(new Error('Pustaka pembaca QR gagal dimuat. Periksa koneksi internet.'));document.head.appendChild(script);});scanner=new Html5Qrcode('camera');}
 async function startCamera(){
-if(!validParent()){setStatus('Halaman pemindai harus dibuka dari tombol di aplikasi absensi. Tutup halaman ini dan ulangi.',true);return;}
-startButton.disabled=true;setStatus('Menghubungkan kamera...',false);
+if(!validParent()){setStatus('Buka pemindai dari tombol di aplikasi absensi.',true);return;}
+if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){setStatus('Browser tidak menyediakan akses kamera. Gunakan Chrome terbaru dan pastikan halaman dibuka melalui HTTPS.',true);return;}
+startButton.disabled=true;setStatus('Meminta izin kamera...',false);
 try{
-if('BarcodeDetector' in window){
-try{
-detector=new BarcodeDetector({formats:['qr_code']});
 stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});
-video=document.createElement('video');video.autoplay=true;video.muted=true;video.playsInline=true;video.srcObject=stream;reader.replaceChildren(video);
-await video.play();running=true;nativeStartedAt=Date.now();stopButton.disabled=false;setStatus('Kamera aktif. Arahkan QR Code ke tengah bingkai.',false);raf=setTimeout(scanNative,120);return;
-}catch(nativeError){if(stream){stream.getTracks().forEach(track=>track.stop());stream=null;}if(video){video.remove();video=null;}detector=null;}
+video=document.createElement('video');video.autoplay=true;video.muted=true;video.playsInline=true;video.srcObject=stream;camera.replaceChildren(video);await video.play();
+if('BarcodeDetector'in window){try{detector=new BarcodeDetector({formats:['qr_code']});}catch(e){detector=null;}}
+captureButton.disabled=false;stopButton.disabled=false;setStatus('Kamera aktif. Posisikan QR Code di tengah, lalu tekan Ambil Gambar & Pindai QR.',false);
+}catch(error){startButton.disabled=false;setStatus((error&&error.message)||'Kamera gagal dibuka. Periksa izin kamera browser.',true);}
 }
-mode='fallback';
-if(!window.Html5Qrcode){
-await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js';script.onload=resolve;script.onerror=()=>reject(new Error('Pustaka pemindai tidak dapat dimuat.'));document.head.appendChild(script);});
+async function captureAndScan(){
+if(!video||!stream||busy||sent)return;busy=true;captureButton.disabled=true;setStatus('Mengambil gambar dan membaca QR...',false);
+try{
+const canvas=document.createElement('canvas');canvas.width=video.videoWidth||1280;canvas.height=video.videoHeight||720;
+const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(video,0,0,canvas.width,canvas.height);
+let code='';
+if(detector){try{const found=await detector.detect(canvas);if(found&&found.length)code=found[0].rawValue||'';}catch(e){detector=null;}}
+if(!code){
+await loadFallback();
+const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.92));
+if(!blob)throw new Error('Gambar kamera tidak dapat diproses.');
+const file=new File([blob],'qr-camera-capture.jpg',{type:'image/jpeg'});
+code=await scanner.scanFile(file,true);
 }
-scanner=new Html5Qrcode('reader');
-await scanner.start({facingMode:'environment'},{fps:5,qrbox:{width:250,height:250},aspectRatio:1},sendCode,()=>{});
-running=true;stopButton.disabled=false;setStatus('Kamera aktif. Arahkan QR Code ke dalam bingkai.',false);
-}catch(error){startButton.disabled=false;setStatus((error&&error.message)||'Kamera gagal diaktifkan. Periksa izin kamera dan koneksi internet.',true);}
+if(!code)throw new Error('QR Code belum terbaca. Posisikan kode lebih jelas dan tekan ambil gambar lagi.');
+await sendCode(code);
+}catch(error){setStatus((error&&error.message)||'QR Code gagal dibaca. Coba atur posisi kamera dan ambil gambar kembali.',true);}
+finally{busy=false;if(!sent&&stream)captureButton.disabled=false;}
 }
 startButton.addEventListener('click',startCamera);
-photoButton.addEventListener('click',()=>photoInput.click());
-photoInput.addEventListener('change',()=>{const file=photoInput.files&&photoInput.files[0];if(file)scanPhoto(file);});
-stopButton.addEventListener('click',async()=>{await stopCamera();setStatus('Kamera dihentikan.',false);});
+captureButton.addEventListener('click',captureAndScan);
+stopButton.addEventListener('click',async()=>{await stopCamera();startButton.disabled=false;setStatus('Kamera dihentikan.',false);});
 document.getElementById('close').addEventListener('click',async()=>{await stopCamera();window.close();});
 window.addEventListener('beforeunload',()=>{if(stream)stream.getTracks().forEach(track=>track.stop());});
-setStatus('Pemindai siap. Tekan Mulai Kamera.',false);
 })();
 </script></body></html>
