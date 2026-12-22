@@ -15,12 +15,13 @@ button.secondary{background:#e8eef6;color:#263b59}button:disabled{opacity:.55;cu
 <h1>Pemindai QR Absensi</h1>
 <p>Arahkan kamera ke QR Code siswa. Setelah kode terbaca, hasilnya dikirim kembali ke aplikasi absensi untuk pemeriksaan identitas siswa.</p>
 <p id="status" role="status">Menyiapkan pemindai...</p><div id="reader"></div>
-<div class="actions"><button id="start" type="button">Mulai Kamera</button><button id="stop" class="secondary" type="button" disabled>Hentikan Kamera</button><button id="close" class="secondary" type="button">Tutup</button></div>
+<div class="actions"><button id="start" type="button">Mulai Kamera</button><button id="stop" class="secondary" type="button" disabled>Hentikan Kamera</button><button id="choosePhoto" class="secondary" type="button">Pilih Foto QR dari Laptop</button><button id="close" class="secondary" type="button">Tutup</button><input id="qrPhoto" type="file" accept="image/*" capture="environment" hidden></div>
+<p class="note">Jika kamera laptop tidak dapat dipakai langsung, ambil foto QR menggunakan aplikasi kamera laptop atau perangkat lain, lalu pilih file fotonya di sini. Pemindai akan membaca QR dari foto tersebut.</p>
 <p class="note">Halaman ini hanya membaca QR Code. Data kehadiran tetap diperiksa dan disimpan oleh aplikasi utama.</p>
 </main><script>
 (() => {
 const params=new URLSearchParams(location.search),nonce=params.get('nonce')||'',parentOrigin=params.get('parentOrigin')||'';
-const status=document.getElementById('status'),startButton=document.getElementById('start'),stopButton=document.getElementById('stop'),reader=document.getElementById('reader');
+const status=document.getElementById('status'),startButton=document.getElementById('start'),stopButton=document.getElementById('stop'),reader=document.getElementById('reader'),photoButton=document.getElementById('choosePhoto'),photoInput=document.getElementById('qrPhoto');
 let stream=null,video=null,detector=null,raf=0,scanner=null,running=false,sent=false,mode='native',nativeStartedAt=0;
 function setStatus(message,error){status.textContent=message;status.style.color=error?'#b42318':'#16804a';}
 function validParent(){if(!nonce||!parentOrigin||!window.opener)return false;try{const u=new URL(parentOrigin);return u.protocol==='https:'&&(u.hostname==='script.google.com'||u.hostname==='script.googleusercontent.com'||u.hostname.endsWith('-script.googleusercontent.com'));}catch(e){return false;}}
@@ -73,6 +74,19 @@ await startFallback();return;
 if(Date.now()-nativeStartedAt>6500){await startFallback();return;}
 if(running)raf=setTimeout(scanNative,180);
 }
+async function scanPhoto(file){
+if(!file||sent)return;
+photoButton.disabled=true;startButton.disabled=true;setStatus('Membaca QR Code dari foto...',false);
+try{
+if(!window.Html5Qrcode){await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js';script.onload=resolve;script.onerror=()=>reject(new Error('Pustaka pembaca QR gagal dimuat.'));document.head.appendChild(script);});}
+const decoder=new Html5Qrcode('reader');
+const code=await decoder.scanFile(file,true);
+try{decoder.clear();}catch(e){}
+if(!code)throw new Error('QR Code tidak ditemukan pada foto. Coba foto yang lebih jelas dan tidak terpotong.');
+await sendCode(code);
+}catch(error){setStatus((error&&error.message)||'Foto gagal dibaca. Coba foto lain.',true);photoButton.disabled=false;startButton.disabled=false;}
+finally{photoInput.value='';}
+}
 async function startCamera(){
 if(!validParent()){setStatus('Halaman pemindai harus dibuka dari tombol di aplikasi absensi. Tutup halaman ini dan ulangi.',true);return;}
 startButton.disabled=true;setStatus('Menghubungkan kamera...',false);
@@ -95,6 +109,8 @@ running=true;stopButton.disabled=false;setStatus('Kamera aktif. Arahkan QR Code 
 }catch(error){startButton.disabled=false;setStatus((error&&error.message)||'Kamera gagal diaktifkan. Periksa izin kamera dan koneksi internet.',true);}
 }
 startButton.addEventListener('click',startCamera);
+photoButton.addEventListener('click',()=>photoInput.click());
+photoInput.addEventListener('change',()=>{const file=photoInput.files&&photoInput.files[0];if(file)scanPhoto(file);});
 stopButton.addEventListener('click',async()=>{await stopCamera();setStatus('Kamera dihentikan.',false);});
 document.getElementById('close').addEventListener('click',async()=>{await stopCamera();window.close();});
 window.addEventListener('beforeunload',()=>{if(stream)stream.getTracks().forEach(track=>track.stop());});
