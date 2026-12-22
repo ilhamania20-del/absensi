@@ -7,20 +7,26 @@
 *{box-sizing:border-box}body{margin:0;min-height:100vh;background:#edf3f9;color:#17324f;font-family:Arial,sans-serif}
 main{width:min(820px,calc(100% - 24px));margin:20px auto;background:#fff;border:1px solid #dce6f0;border-radius:22px;padding:clamp(16px,3vw,26px);box-shadow:0 18px 46px rgba(20,42,75,.1)}
 .kicker{color:#168c87;font-size:10px;font-weight:800;letter-spacing:1.5px}h1{font-size:24px;margin:8px 0}p{line-height:1.55;color:#61748b;font-size:13px}
-#camera{position:relative;overflow:hidden;display:grid;place-items:center;min-height:260px;margin:18px 0;border-radius:17px;background:#101d30}
-video{display:block;width:100%;max-height:62vh;object-fit:contain}#placeholder{padding:30px;color:#c5d3e2;text-align:center}
+#camera{position:relative;overflow:hidden;display:grid;place-items:center;min-height:300px;margin:18px 0;border-radius:17px;background:#101d30}
+video{display:block;width:100%;max-height:62vh;object-fit:contain}
+#placeholder{padding:30px;color:#c5d3e2;text-align:center}
+.qr-guide{position:absolute;left:50%;top:50%;width:min(72%,340px);aspect-ratio:1;transform:translate(-50%,-50%);border:3px solid #36e2c0;border-radius:17px;box-shadow:0 0 0 999px rgba(3,12,25,.27),0 0 22px rgba(54,226,192,.28);pointer-events:none}
+.qr-guide:before,.qr-guide:after{content:"";position:absolute;width:28px;height:28px;border-color:#fff;border-style:solid}
+.qr-guide:before{left:-3px;top:-3px;border-width:5px 0 0 5px;border-top-left-radius:12px}
+.qr-guide:after{right:-3px;bottom:-3px;border-width:0 5px 5px 0;border-bottom-right-radius:12px}
+.guide-label{position:absolute;left:50%;top:calc(50% + min(36%,170px) + 14px);transform:translateX(-50%);padding:6px 10px;border-radius:20px;background:rgba(5,17,32,.78);color:#e8fff9;font-size:10px;font-weight:700;white-space:nowrap}
 .actions{display:flex;gap:10px;flex-wrap:wrap}button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;border:0;border-radius:12px;padding:0 17px;font-size:13px;font-weight:800;cursor:pointer;background:linear-gradient(105deg,#1d55c7,#267bd5 65%,#0b998f);color:#fff}
 button.secondary{background:#edf2f8;color:#29435f}button.capture{flex:1;min-width:220px;background:linear-gradient(105deg,#0b8b83,#16a58d)}button:disabled{opacity:.5;cursor:not-allowed}
 #status{min-height:22px;margin:12px 0;color:#13816d;font-weight:700;font-size:12px}.note{font-size:11px;color:#8795a7}
-@media(max-width:520px){.actions{display:grid}.actions button{width:100%}}
+@media(max-width:520px){.actions{display:grid}.actions button{width:100%}#camera{min-height:270px}}
 </style></head><body><main>
 <span class="kicker">SMA NEGERI 1 OGODEIDE · ABSENSI DIGITAL</span>
 <h1>Pemindai QR melalui kamera laptop</h1>
-<p>Tekan <b>Mulai Kamera</b>, arahkan QR Code siswa ke kamera, lalu tekan <b>Ambil Gambar &amp; Pindai</b>. Sistem akan membaca QR dari gambar yang diambil dan mengirim identitasnya ke aplikasi.</p>
+<p>Letakkan QR Code siswa di dalam kotak panduan. Tekan <b>Ambil Gambar &amp; Pindai QR</b> untuk memotret area kotak dan membaca kode secara otomatis.</p>
 <p id="status" role="status">Pemindai siap. Tekan Mulai Kamera.</p>
-<div id="camera"><div id="placeholder">Pratinjau kamera akan tampil di sini.</div></div>
+<div id="camera"><div id="placeholder">Pratinjau kamera akan tampil di sini.</div><div class="qr-guide" aria-hidden="true"></div><div class="guide-label">POSISIKAN QR DI DALAM KOTAK</div></div>
 <div class="actions"><button id="start" type="button">Mulai Kamera</button><button id="capture" class="capture" type="button" disabled>Ambil Gambar &amp; Pindai QR</button><button id="stop" class="secondary" type="button" disabled>Hentikan Kamera</button><button id="close" class="secondary" type="button">Tutup</button></div>
-<p class="note">Tidak perlu memilih atau mengunggah file foto dari laptop. Tombol ambil gambar menggunakan kamera yang sedang aktif.</p>
+<p class="note">Pastikan seluruh QR Code masuk ke dalam kotak, tidak miring, tidak terpotong, dan cukup terang. Tidak perlu memilih file foto dari laptop.</p>
 </main><script>
 (() => {
 const params=new URLSearchParams(location.search),nonce=params.get('nonce')||'',parentOrigin=params.get('parentOrigin')||'';
@@ -30,35 +36,49 @@ function setStatus(message,error){status.textContent=message;status.style.color=
 function validParent(){if(!nonce||!parentOrigin||!window.opener)return false;try{const u=new URL(parentOrigin);return u.protocol==='https:'&&(u.hostname==='script.google.com'||u.hostname==='script.googleusercontent.com'||u.hostname.endsWith('-script.googleusercontent.com'));}catch(e){return false;}}
 async function stopCamera(){if(stream){stream.getTracks().forEach(track=>track.stop());stream=null;}if(video){video.pause();video.srcObject=null;video.remove();video=null;}captureButton.disabled=true;stopButton.disabled=true;startButton.disabled=sent;}
 async function sendCode(code){if(sent)return;sent=true;await stopCamera();try{window.opener.postMessage({type:'ABSENSI_QR_DECODED',nonce,code:String(code||'')},parentOrigin);setStatus('QR terbaca. Identitas siswa sedang dibuka di aplikasi...',false);setTimeout(()=>window.close(),700);}catch(e){sent=false;startButton.disabled=false;setStatus('QR terbaca, tetapi tidak dapat dikirim ke aplikasi. Coba lagi.',true);}}
-async function loadFallback(){if(scanner)return;setStatus('Menyiapkan pembaca QR cadangan...',false);await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js';script.onload=resolve;script.onerror=()=>reject(new Error('Pustaka pembaca QR gagal dimuat. Periksa koneksi internet.'));document.head.appendChild(script);});scanner=new Html5Qrcode('camera');}
+async function loadFallback(){if(scanner)return;setStatus('Menyiapkan pembaca QR...',false);await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js';script.onload=resolve;script.onerror=()=>reject(new Error('Pustaka pembaca QR gagal dimuat. Periksa koneksi internet.'));document.head.appendChild(script);});const host=document.createElement('div');host.id='qrFallbackHost';host.style.cssText='position:fixed;left:-10000px;top:0;width:1px;height:1px;overflow:hidden';document.body.appendChild(host);scanner=new Html5Qrcode('qrFallbackHost');}
 async function startCamera(){
 if(!validParent()){setStatus('Buka pemindai dari tombol di aplikasi absensi.',true);return;}
 if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){setStatus('Browser tidak menyediakan akses kamera. Gunakan Chrome terbaru dan pastikan halaman dibuka melalui HTTPS.',true);return;}
 startButton.disabled=true;setStatus('Meminta izin kamera...',false);
 try{
-stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});
-video=document.createElement('video');video.autoplay=true;video.muted=true;video.playsInline=true;video.srcObject=stream;camera.replaceChildren(video);await video.play();
+stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});
+video=document.createElement('video');video.autoplay=true;video.muted=true;video.playsInline=true;video.srcObject=stream;const guide=camera.querySelector('.qr-guide'),label=camera.querySelector('.guide-label');camera.replaceChildren(video,guide,label);await video.play();
 if('BarcodeDetector'in window){try{detector=new BarcodeDetector({formats:['qr_code']});}catch(e){detector=null;}}
-captureButton.disabled=false;stopButton.disabled=false;setStatus('Kamera aktif. Posisikan QR Code di tengah, lalu tekan Ambil Gambar & Pindai QR.',false);
+captureButton.disabled=false;stopButton.disabled=false;setStatus('Kamera aktif. Letakkan QR Code di dalam kotak, lalu ambil gambar.',false);
 }catch(error){startButton.disabled=false;setStatus((error&&error.message)||'Kamera gagal dibuka. Periksa izin kamera browser.',true);}
 }
+function makeCrops(){
+const vw=video.videoWidth||1280,vh=video.videoHeight||720;
+const side=Math.max(160,Math.floor(Math.min(vw,vh)*0.74));
+const sx=Math.floor((vw-side)/2),sy=Math.floor((vh-side)/2);
+const crops=[];
+[1,1.6,2.2].forEach(scale=>{
+const canvas=document.createElement('canvas');canvas.width=Math.round(side*scale);canvas.height=Math.round(side*scale);
+const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+ctx.drawImage(video,sx,sy,side,side,0,0,canvas.width,canvas.height);crops.push(canvas);
+});
+const contrast=document.createElement('canvas');contrast.width=crops[1].width;contrast.height=crops[1].height;
+const cx=contrast.getContext('2d',{willReadFrequently:true});cx.drawImage(crops[1],0,0);
+const image=cx.getImageData(0,0,contrast.width,contrast.height),pixels=image.data;
+for(let i=0;i<pixels.length;i+=4){const gray=(pixels[i]*.299+pixels[i+1]*.587+pixels[i+2]*.114);const value=gray>145?255:0;pixels[i]=pixels[i+1]=pixels[i+2]=value;}
+cx.putImageData(image,0,0);crops.push(contrast);return crops;
+}
+async function canvasFile(canvas,index){return await new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(new File([blob],'qr-capture-'+index+'.png',{type:'image/png'})):reject(new Error('Gambar kamera tidak dapat diproses.')),'image/png'));}
 async function captureAndScan(){
-if(!video||!stream||busy||sent)return;busy=true;captureButton.disabled=true;setStatus('Mengambil gambar dan membaca QR...',false);
+if(!video||!stream||busy||sent)return;busy=true;captureButton.disabled=true;setStatus('Mengambil gambar dari kotak panduan dan membaca QR...',false);
 try{
-const canvas=document.createElement('canvas');canvas.width=video.videoWidth||1280;canvas.height=video.videoHeight||720;
-const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(video,0,0,canvas.width,canvas.height);
-let code='';
-if(detector){try{const found=await detector.detect(canvas);if(found&&found.length)code=found[0].rawValue||'';}catch(e){detector=null;}}
+const crops=makeCrops();let code='';
+if(detector){for(const crop of crops){try{const found=await detector.detect(crop);if(found&&found.length){code=found[0].rawValue||'';if(code)break;}}catch(e){detector=null;break;}}}
 if(!code){
 await loadFallback();
-const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.92));
-if(!blob)throw new Error('Gambar kamera tidak dapat diproses.');
-const file=new File([blob],'qr-camera-capture.jpg',{type:'image/jpeg'});
-code=await scanner.scanFile(file,true);
+for(let i=0;i<crops.length&&!code;i++){
+try{const file=await canvasFile(crops[i],i);code=await scanner.scanFile(file,false);}catch(e){/* Try a larger or contrast-adjusted crop. */}
 }
-if(!code)throw new Error('QR Code belum terbaca. Posisikan kode lebih jelas dan tekan ambil gambar lagi.');
+}
+if(!code)throw new Error('QR belum terbaca. Pastikan seluruh kode berada di dalam kotak, dekatkan kamera, dan hindari pantulan cahaya.');
 await sendCode(code);
-}catch(error){setStatus((error&&error.message)||'QR Code gagal dibaca. Coba atur posisi kamera dan ambil gambar kembali.',true);}
+}catch(error){setStatus((error&&error.message)||'QR Code gagal dibaca. Atur kembali posisi kamera dan coba lagi.',true);}
 finally{busy=false;if(!sent&&stream)captureButton.disabled=false;}
 }
 startButton.addEventListener('click',startCamera);
